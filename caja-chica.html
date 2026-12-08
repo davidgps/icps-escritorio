@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1120" />
+  <title>ICPS SpA | Caja Chica - DPS Software</title>
+  <link rel="icon" type="image/x-icon" href="icono-icps.ico" />
+  <link rel="icon" type="image/png" href="icono-icps.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              cyan: '#00A8B5',
+              green: '#1DB936',
+              dark: '#0B1120',
+              card: '#111827'
+            },
+            dps: {
+              red: '#DC2626'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B1120;
+      color: #F3F4F6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid #1F2937;
+    }
+    input, select, textarea {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <header class="sticky top-0 z-30 bg-icps-dark/95 backdrop-blur border-b border-gray-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="bg-white/95 rounded-lg px-2.5 py-1 shrink-0">
+          <img src="ICPS-SPA.png" alt="Logo I.C.P.S. SpA" class="h-9 w-auto object-contain" />
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-icps-cyan/15 text-icps-cyan border border-icps-cyan/30 font-semibold">
+              CAJA CHICA Y TÉRMINO DE FONDO ICPS SPA
+            </span>
+            <span class="text-xs text-gray-400 hidden sm:inline">RUT 77.274.394-7</span>
+          </div>
+          <p id="header-user-name" class="text-xs text-gray-300 font-medium truncate mt-0.5">ICPS SpA · RUT 77.274.394-7</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" id="btn-cerrar-sesion"
+          class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">
+          Salir
+        </button>
+        <span id="live-clock" class="font-mono text-xs font-semibold text-icps-cyan bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg">
+          --/--/---- --:--:--
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="desktop-nav" class="hidden bg-gray-950/90 border-b border-gray-800 px-6 overflow-x-auto">
+    <div id="desktop-nav-links" class="max-w-7xl mx-auto flex items-center gap-1 py-2 text-xs font-semibold"></div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-6 space-y-6 flex-1">
+
+    <div id="bloque-sin-permiso" class="hidden panel-card rounded-2xl p-6 max-w-xl mx-auto text-center space-y-3">
+      <h1 class="text-lg font-black text-white">Acceso Restringido</h1>
+      <p class="text-xs text-gray-400">Tu sesión actual no tiene permiso para ver o gestionar Caja Chica.</p>
+      <a href="index.html" class="inline-block px-4 py-2.5 rounded-xl text-xs font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green">
+        Volver a Panel y Obras
+      </a>
+    </div>
+
+    <section id="bloque-caja-chica" class="hidden space-y-6">
+      <div class="panel-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-icps-cyan/15 text-icps-cyan">
+            Fondos a Rendir, Término de Caja y Combustible · ICPS SpA
+          </span>
+          <h1 class="text-2xl font-black text-white mt-2">Caja Chica</h1>
+          <p class="text-sm text-gray-400 mt-1">
+            La caja chica es un fondo a rendir del responsable; cada boleta, vale o factura se deriva al proyecto que corresponda al ingresar el detalle.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button type="button" id="btn-abrir-modal-rendicion"
+            class="inline-flex items-center justify-center px-4 py-3 rounded-xl text-sm font-bold text-white bg-gray-800 hover:bg-gray-700 border border-gray-700 transition">
+            + Ingresar Gasto / Boleta
+          </button>
+          <button type="button" id="btn-abrir-modal-caja"
+            class="inline-flex items-center justify-center px-4 py-3 rounded-xl text-sm font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            + Nueva Caja Chica
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Fondos Entregados</p>
+          <p id="kpi-caja-fondo-total" class="text-2xl font-black text-white font-mono mt-1">$0</p>
+          <p id="kpi-caja-cantidad" class="text-xs text-icps-cyan mt-0.5">0 cajas vigentes</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Total Rendido / Gastado</p>
+          <p id="kpi-caja-rendido" class="text-2xl font-black text-amber-300 font-mono mt-1">$0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Vales, boletas y facturas</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Saldo / Exceso por Rendir</p>
+          <p id="kpi-caja-saldo" class="text-2xl font-black text-icps-green font-mono mt-1">$0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Si no termina, pasa al mes sgte.</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Combustible Pagado en Caja</p>
+          <p id="kpi-caja-comb" class="text-2xl font-black text-icps-cyan font-mono mt-1">$0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Sin doble conteo en rendición</p>
+        </div>
+      </div>
+
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Cajas Chicas y Término de Fondo</h2>
+            <p class="text-xs text-gray-400">Cada caja puede usarse en distintos proyectos; al dar <strong>Término de Caja</strong> puedes registrar la transferencia de exceso</p>
+          </div>
+          <input id="filtro-cajas" type="text" placeholder="Buscar responsable, RUT o período..."
+            class="px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs w-full sm:w-64 focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">Responsable</th>
+                <th class="py-2.5 px-3">Período / Imputación</th>
+                <th class="py-2.5 px-3 text-right">Fondo Entregado</th>
+                <th class="py-2.5 px-3 text-right">Rendido</th>
+                <th class="py-2.5 px-3 text-right">Saldo / Exceso</th>
+                <th class="py-2.5 px-3 text-center">Estado</th>
+                <th class="py-2.5 pl-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-cajas" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-gray-400">Cargando cajas chicas...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Detalle de Gastos, Vales, Boletas y Facturas</h2>
+            <p class="text-xs text-gray-400">Aquí se deriva cada gasto al proyecto correspondiente, con documento, para qué fue y fecha real</p>
+          </div>
+          <input id="filtro-rendiciones" type="text" placeholder="Filtrar documento, detalle, obra o responsable..."
+            class="px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs w-full sm:w-64 focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">Fecha Real</th>
+                <th class="py-2.5 px-3">Caja / Responsable</th>
+                <th class="py-2.5 px-3">Proyecto Imputado</th>
+                <th class="py-2.5 px-3">Documento y Para Qué Fue</th>
+                <th class="py-2.5 px-3">Vínculo</th>
+                <th class="py-2.5 px-3 text-right">Monto</th>
+                <th class="py-2.5 pl-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-rendiciones" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-gray-400">Cargando gastos...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Crear / Modificar Caja Chica -->
+  <div id="modal-caja" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel-card rounded-2xl max-w-xl w-full p-6 border border-gray-700 shadow-2xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-icps-green/20 text-icps-green">
+            Fondo a Rendir (Multi-Proyecto)
+          </span>
+          <h3 id="modal-caja-titulo" class="text-lg font-extrabold text-white mt-1">Nueva Caja Chica</h3>
+          <p class="text-xs text-gray-400">Busca al trabajador por nombre o RUT y asigna el fondo; el proyecto se elige en cada boleta o gasto</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-caja"
+          class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-modal-caja" class="space-y-3.5" autocomplete="off">
+        <input id="caja-id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="relative">
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Buscar Trabajador / Responsable *</label>
+            <input id="caja-responsable" type="text" required placeholder="Escribe nombre o RUT..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+            <div id="sugerencias-caja-trabajador"
+              class="hidden absolute left-0 right-0 mt-1 rounded-xl bg-gray-950 border border-gray-700 shadow-2xl max-h-44 overflow-y-auto z-40 text-xs divide-y divide-gray-800"></div>
+            <p id="caja-trabajador-info" class="text-[11px] text-icps-cyan mt-1 truncate"></p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">RUT Responsable</label>
+            <input id="caja-rut" type="text" placeholder="Se completa o escribe RUT"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Período *</label>
+            <input id="caja-periodo" type="month" required value="2026-12"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Estado</label>
+            <select id="caja-estado"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="Vigente">Vigente</option>
+              <option value="Terminada">Terminada</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Monto Entregado ($) *</label>
+            <input id="caja-monto" type="number" min="0" step="1" required placeholder="100000"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Reembolso / Exceso Transferido ($)</label>
+            <input id="caja-reembolso" type="number" min="0" step="1" value="0"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Observaciones</label>
+          <textarea id="caja-obs" rows="2" placeholder="Notas de entrega de fondo, transferencia de exceso o término..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan"></textarea>
+        </div>
+
+        <p id="modal-caja-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancelar-modal-caja"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-guardar-modal-caja"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Guardar Caja
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Término de Caja (Liquidación / Transferencia de Exceso) -->
+  <div id="modal-termino-caja" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel-card rounded-2xl max-w-lg w-full p-6 border border-gray-700 shadow-2xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+            Término del Fondo a Rendir
+          </span>
+          <h3 id="termino-caja-titulo" class="text-lg font-extrabold text-white mt-1">Dar Término a Caja Chica</h3>
+          <p class="text-xs text-gray-400">Revisa lo entregado vs. lo rendido y registra la transferencia si hubo exceso gastado</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-termino"
+          class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-modal-termino" class="space-y-3.5" autocomplete="off">
+        <input id="termino-caja-id" type="hidden" />
+
+        <div class="bg-gray-900/80 border border-gray-800 rounded-xl p-3.5 space-y-1.5 text-xs">
+          <div class="flex justify-between">
+            <span class="text-gray-400">Responsable:</span>
+            <span id="termino-resp-lbl" class="font-bold text-white">—</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-gray-400">Fondo Entregado:</span>
+            <span id="termino-entregado-lbl" class="font-mono font-bold text-gray-200">$0</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-gray-400">Total Rendido:</span>
+            <span id="termino-rendido-lbl" class="font-mono font-bold text-amber-300">$0</span>
+          </div>
+          <div class="flex justify-between pt-1 border-t border-gray-800">
+            <span class="text-gray-300 font-semibold">Diferencia Detectada:</span>
+            <span id="termino-diferencia-lbl" class="font-mono font-bold">$0</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Monto Transferido / Reembolsado por Exceso ($)</label>
+          <input id="termino-monto-transferido" type="number" min="0" step="1" value="0"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          <p class="text-[11px] text-gray-400 mt-1">Ej: si entregaste $100.000 y rindió $110.000, aquí se sugiere transferir $10.000 para dar por terminada la caja.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Nota de Término / Comprobante</label>
+          <input id="termino-nota" type="text" placeholder="Ej: Transferencia exceso $10.000 · Fondo rendido y terminado"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <p id="modal-termino-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancelar-modal-termino"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-confirmar-termino"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Dar por Terminada la Caja
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Ingresar / Modificar Gasto, Vale, Boleta o Factura -->
+  <div id="modal-rendicion" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel-card rounded-2xl max-w-xl w-full p-6 border border-gray-700 shadow-2xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-icps-cyan/20 text-icps-cyan">
+            Gasto / Vale / Boleta / Factura de Caja Chica
+          </span>
+          <h3 id="modal-rend-titulo" class="text-lg font-extrabold text-white mt-1">Ingresar Gasto / Boleta</h3>
+          <p class="text-xs text-gray-400">Deriva este gasto puntual al proyecto que corresponda (puede cambiar de un día a otro)</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-rend"
+          class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-modal-rendicion" class="space-y-3.5" autocomplete="off">
+        <input id="rend-id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Caja Chica *</label>
+            <select id="rend-caja-id" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Fecha Real del Documento *</label>
+            <input id="rend-fecha" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="relative">
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Derivar a Proyecto *</label>
+          <input id="rend-proyecto" type="text" required placeholder="Buscar código (PRO-001-2026) o nombre de obra..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white uppercase font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          <div id="sugerencias-rend-proyecto"
+            class="hidden absolute left-0 right-0 mt-1 rounded-xl bg-gray-950 border border-gray-700 shadow-2xl max-h-44 overflow-y-auto z-30 text-xs divide-y divide-gray-800"></div>
+          <p id="rend-proyecto-nombre" class="text-[11px] text-icps-cyan mt-1 truncate"></p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Tipo Documento *</label>
+            <select id="rend-tipo-doc"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="Boleta">Boleta</option>
+              <option value="Vale">Vale</option>
+              <option value="Factura">Factura</option>
+              <option value="Vale Combustible">Vale Combustible</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">N° Documento *</label>
+            <input id="rend-numero" type="text" required placeholder="Ej: 77412"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Monto ($) *</label>
+            <input id="rend-monto" type="number" min="1" step="1" required placeholder="0"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Para Qué Fue / Detalle del Gasto *</label>
+          <input id="rend-detalle" type="text" required placeholder="Ej: Aceite motosierra / Agua para beber personal / Colación"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <div class="bg-gray-900/70 p-3 rounded-xl border border-gray-800 space-y-2">
+          <label class="inline-flex items-center gap-2 text-xs text-icps-cyan cursor-pointer">
+            <input id="rend-es-combustible" type="checkbox" class="rounded bg-gray-800 border-gray-600 text-icps-cyan" />
+            <span>Corresponde a <strong>carga de combustible pagada con esta Caja Chica</strong> (evita doble registro)</span>
+          </label>
+          <input id="rend-comb-ref" type="text" placeholder="Ref. patente o boleta de combustible (opcional, ej: RKLN27)"
+            class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-700 text-white font-mono text-xs focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <p id="modal-rend-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancelar-modal-rend"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-guardar-modal-rend"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Guardar Gasto
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="px-6 py-4 border-t border-gray-800/80 bg-gray-950/60">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
+      <span>ICPS SpA · Sistema de Escritorio</span>
+      <div class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-white/95 border border-dps-red/30">
+        <img src="dps-software.png" alt="DPS Software - Integrando Soluciones" class="h-7 w-auto object-contain" />
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/caja-chica.js"></script>
+</body>
+</html>

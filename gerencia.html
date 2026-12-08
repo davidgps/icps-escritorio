@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ICPS · Resumen para Gerencia</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              green: '#10b981',
+              cyan: '#06b6d4',
+              amber: '#f59e0b'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @media print {
+      @page {
+        size: letter portrait;
+        margin: 12mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #111827 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      header,
+      #seccion-filtro-gerencia,
+      .no-print {
+        display: none !important;
+      }
+      #encabezado-impresion {
+        display: flex !important;
+      }
+      main {
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+      .bg-gray-900\/85,
+      .bg-gray-900\/90,
+      .bg-gray-900\/75,
+      .bg-gray-950\/85,
+      .bg-gray-950\/75,
+      .bg-gray-950\/65 {
+        background-color: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .text-white,
+      .text-gray-100,
+      .text-gray-200 {
+        color: #0f172a !important;
+      }
+      .text-gray-300,
+      .text-gray-400 {
+        color: #475569 !important;
+      }
+      .text-cyan-300,
+      .text-cyan-400 {
+        color: #0369a1 !important;
+      }
+      .text-sky-300 {
+        color: #0284c7 !important;
+      }
+      .text-amber-200,
+      .text-amber-300 {
+        color: #b45309 !important;
+      }
+      .text-emerald-300,
+      .text-emerald-400 {
+        color: #047857 !important;
+      }
+      .text-red-300,
+      .text-red-400 {
+        color: #b91c1c !important;
+      }
+      .text-purple-300 {
+        color: #6d28d9 !important;
+      }
+      .bg-gray-800 {
+        background-color: #e2e8f0 !important;
+      }
+      article,
+      .break-inside-avoid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col">
+  <header class="border-b border-gray-800 bg-gray-900/90 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center font-mono font-black text-emerald-400">
+          ICPS
+        </div>
+        <div>
+          <div class="text-sm font-black tracking-wide text-white">Resumen para Gerencia</div>
+          <div id="header-user-name" class="text-[11px] text-gray-400">Cargando sesión...</div>
+        </div>
+      </div>
+
+      <nav id="desktop-nav" class="hidden flex-1 overflow-x-auto">
+        <div id="desktop-nav-links" class="flex items-center gap-1.5 text-xs font-semibold"></div>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <span id="live-clock" class="font-mono text-xs text-cyan-300 hidden sm:inline"></span>
+        <button id="btn-cerrar-sesion" type="button"
+          class="px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-xs font-semibold text-red-300 border border-red-500/40">
+          Cerrar Sesión
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="bloque-panel" class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+    <!-- Encabezado exclusivo visible al imprimir / exportar a PDF -->
+    <section id="encabezado-impresion" class="hidden items-center justify-between border-b-2 border-slate-800 pb-4 mb-2">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center font-mono font-black text-base">
+          ICPS
+        </div>
+        <div>
+          <h1 class="text-xl font-black text-slate-900 uppercase tracking-tight">Informe Ejecutivo de Proyectos y Obras</h1>
+          <p id="print-subtitulo-obra" class="text-xs font-semibold text-slate-600">Portafolio General · Control Presupuestario</p>
+        </div>
+      </div>
+      <div class="text-right text-xs text-slate-600">
+        <div class="font-bold text-slate-800">ICPS SpA</div>
+        <div id="print-fecha-emision" class="font-mono text-[11px]"></div>
+      </div>
+    </section>
+
+    <!-- Filtro superior de obra + Botón Imprimir PDF -->
+    <section id="seccion-filtro-gerencia" class="rounded-2xl bg-gray-900/85 border border-gray-800 p-4 flex flex-wrap items-end justify-between gap-4">
+      <div class="flex-1 min-w-[240px]">
+        <label for="filtro-proyecto-gerencia" class="block text-[11px] font-bold uppercase tracking-wider text-cyan-400 mb-1.5">
+          Seleccionar Proyecto / Obra
+        </label>
+        <select id="filtro-proyecto-gerencia"
+          class="w-full rounded-xl bg-gray-950 border border-gray-700 px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-emerald-400">
+          <option value="TODAS">Todas las obras (Portafolio completo)</option>
+        </select>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="btn-refrescar-gerencia" type="button"
+          class="px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-bold text-gray-100 border border-gray-700">
+          Actualizar Datos
+        </button>
+        <button id="btn-imprimir-pdf-gerencia" type="button"
+          class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-gray-950 shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Imprimir Informe PDF
+        </button>
+      </div>
+    </section>
+
+    <!-- Resumen rápido superior -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-2xl bg-gray-900/85 border border-gray-800 p-4">
+        <div class="text-[11px] text-gray-400">Presupuesto Proyectado</div>
+        <div id="ger-kpi-proyectado" class="text-xl font-black font-mono text-white mt-1">$0</div>
+      </div>
+      <div class="rounded-2xl bg-gray-900/85 border border-gray-800 p-4">
+        <div class="text-[11px] text-gray-400">Total Gasto Imputado</div>
+        <div id="ger-kpi-imputado" class="text-xl font-black font-mono text-amber-300 mt-1">$0</div>
+      </div>
+      <div class="rounded-2xl bg-gray-900/85 border border-gray-800 p-4">
+        <div class="text-[11px] text-gray-400">Saldo Disponible</div>
+        <div id="ger-kpi-saldo" class="text-xl font-black font-mono text-emerald-400 mt-1">$0</div>
+      </div>
+      <div class="rounded-2xl bg-gray-900/85 border border-gray-800 p-4">
+        <div class="text-[11px] text-gray-400">% Ejecutado</div>
+        <div id="ger-kpi-porcentaje" class="text-xl font-black font-mono text-cyan-300 mt-1">0%</div>
+      </div>
+    </section>
+
+    <!-- Dos columnas: Izquierda ficha/listado detallado | Derecha gráficos de avance y gasto -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div id="gerencia-columna-izquierda" class="lg:col-span-6 space-y-4">
+        <div class="rounded-2xl bg-gray-900/75 border border-gray-800 p-6 text-center text-xs text-gray-400">
+          Cargando información de proyectos...
+        </div>
+      </div>
+
+      <div id="gerencia-columna-derecha" class="lg:col-span-6 space-y-4 lg:sticky lg:top-20">
+        <div class="rounded-2xl bg-gray-900/75 border border-gray-800 p-6 text-center text-xs text-gray-400">
+          Preparando gráficos gerenciales...
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/gerencia.js"></script>
+</body>
+</html>

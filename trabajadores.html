@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1120" />
+  <title>ICPS SpA | Trabajadores y Permisos - DPS Software</title>
+  <link rel="icon" type="image/x-icon" href="icono-icps.ico" />
+  <link rel="icon" type="image/png" href="icono-icps.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              cyan: '#00A8B5',
+              green: '#1DB936',
+              dark: '#0B1120',
+              card: '#111827'
+            },
+            dps: {
+              red: '#DC2626'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B1120;
+      color: #F3F4F6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid #1F2937;
+    }
+    input, select, textarea {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <header class="sticky top-0 z-30 bg-icps-dark/95 backdrop-blur border-b border-gray-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="bg-white/95 rounded-lg px-2.5 py-1 shrink-0">
+          <img src="ICPS-SPA.png" alt="Logo I.C.P.S. SpA" class="h-9 w-auto object-contain" />
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-icps-cyan/15 text-icps-cyan border border-icps-cyan/30 font-semibold">
+              NÓMINA Y PERMISOS ICPS SPA
+            </span>
+            <span class="text-xs text-gray-400 hidden sm:inline">RUT 77.274.394-7</span>
+          </div>
+          <p id="header-user-name" class="text-xs text-gray-300 font-medium truncate mt-0.5">ICPS SpA · RUT 77.274.394-7</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" id="btn-cerrar-sesion"
+          class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">
+          Salir
+        </button>
+        <span id="live-clock" class="font-mono text-xs font-semibold text-icps-cyan bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg">
+          --/--/---- --:--:--
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="desktop-nav" class="hidden bg-gray-950/90 border-b border-gray-800 px-6 overflow-x-auto">
+    <div id="desktop-nav-links" class="max-w-7xl mx-auto flex items-center gap-1 py-2 text-xs font-semibold"></div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-6 space-y-6 flex-1">
+
+    <div id="bloque-sin-permiso" class="hidden panel-card rounded-2xl p-6 max-w-xl mx-auto text-center space-y-3">
+      <h1 class="text-lg font-black text-white">Acceso Restringido</h1>
+      <p class="text-xs text-gray-400">Tu sesión actual no tiene permiso para administrar Trabajadores y Permisos o no has iniciado sesión en escritorio.</p>
+      <a href="index.html" class="inline-block px-4 py-2.5 rounded-xl text-xs font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green">
+        Volver a Panel y Obras
+      </a>
+    </div>
+
+    <section id="bloque-trabajadores" class="hidden space-y-6">
+      <div class="panel-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-icps-cyan/15 text-icps-cyan">
+            Personal, Claves y Accesos · ICPS SpA
+          </span>
+          <h1 class="text-2xl font-black text-white mt-2">Trabajadores y Permisos</h1>
+          <p class="text-sm text-gray-400 mt-1">
+            Administra toda la nómina, sueldos imponibles y permisos separados entre Escritorio y App Móvil.
+          </p>
+        </div>
+        <button type="button" id="btn-abrir-modal-trabajador"
+          class="inline-flex items-center justify-center px-4 py-3 rounded-xl text-sm font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition shrink-0">
+          + Nuevo Trabajador
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Total Nómina</p>
+          <p id="kpi-trab-total" class="text-2xl font-black text-white mt-1">0</p>
+          <p id="kpi-trab-activos" class="text-xs text-icps-green mt-0.5">0 activos</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Acceso Escritorio</p>
+          <p id="kpi-trab-escritorio" class="text-2xl font-black text-icps-cyan mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Habilitados en PC</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Solo App Móvil</p>
+          <p id="kpi-trab-movil" class="text-2xl font-black text-amber-300 mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Terreno / bloqueados en PC</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Sin Acceso</p>
+          <p id="kpi-trab-sin-acceso" class="text-2xl font-black text-gray-300 mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Solo nómina / horas hombre</p>
+        </div>
+      </div>
+
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Nómina de Trabajadores</h2>
+            <p class="text-xs text-gray-400">Filtra por RUT, nombre, cargo o rol</p>
+          </div>
+          <input id="filtro-trabajadores" type="text" placeholder="Buscar por RUT, nombre o cargo..."
+            class="px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs w-full sm:w-64 focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">RUT</th>
+                <th class="py-2.5 px-3">Trabajador y Cargo</th>
+                <th class="py-2.5 px-3 text-right">Sueldo Imponible</th>
+                <th class="py-2.5 px-3">Canal</th>
+                <th class="py-2.5 px-3">Permisos</th>
+                <th class="py-2.5 px-3 text-center">Estado</th>
+                <th class="py-2.5 pl-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-trabajadores" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-gray-400">Cargando nómina de trabajadores...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Crear / Modificar Trabajador -->
+  <div id="modal-trabajador" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel-card rounded-2xl max-w-2xl w-full p-6 border border-gray-700 shadow-2xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-icps-green/20 text-icps-green">
+            Ficha de Trabajador
+          </span>
+          <h3 id="modal-trab-titulo" class="text-lg font-extrabold text-white mt-1">Nuevo Trabajador</h3>
+          <p class="text-xs text-gray-400">Define datos de nómina, clave/PIN, acceso a escritorio o móvil y permisos</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-trab"
+          class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-modal-trabajador" class="space-y-4">
+        <input id="trab-id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">RUT *</label>
+            <input id="trab-rut" type="text" required placeholder="Ej: 13.785.742-1"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Nombre Completo *</label>
+            <input id="trab-nombre" type="text" required placeholder="Nombre y apellidos"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Cargo *</label>
+            <input id="trab-cargo" type="text" required placeholder="Ej: Jefe de Faena / Conductor"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Sueldo Imponible ($)</label>
+            <input id="trab-sueldo" type="number" min="0" step="1" value="0"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Clave / PIN</label>
+            <input id="trab-pin" type="text" placeholder="Ej: 2912 (opcional si sin acceso)"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center bg-gray-900/70 p-3.5 rounded-xl border border-gray-800">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Rol</label>
+            <select id="trab-rol"
+              class="w-full px-3 py-2 rounded-lg bg-gray-950 border border-gray-700 text-white text-xs">
+              <option value="Administrador">Administrador</option>
+              <option value="Administrativo">Administrativo</option>
+              <option value="Jefe de Faena">Jefe de Faena</option>
+              <option value="Conductor">Conductor</option>
+              <option value="Sin Acceso">Sin Acceso</option>
+            </select>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs text-gray-200 cursor-pointer pt-4">
+            <input id="trab-acceso-escritorio" type="checkbox" class="rounded bg-gray-800 border-gray-600 text-icps-cyan" />
+            <span>Acceso Escritorio (PC)</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs text-gray-200 cursor-pointer pt-4">
+            <input id="trab-acceso-movil" type="checkbox" class="rounded bg-gray-800 border-gray-600 text-icps-green" />
+            <span>Acceso App Móvil</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-gray-900/70 p-3.5 rounded-xl border border-gray-800 space-y-2">
+            <p class="text-xs font-bold text-icps-cyan uppercase">Permisos Escritorio</p>
+            <div class="grid grid-cols-2 gap-1.5 text-xs text-gray-300">
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="proyectos" /> Proyectos</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="trabajadores" /> Trabajadores</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="compras" /> Compras</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="flota" /> Flota</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="bitacoras" /> Bitácoras</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="combustible" /> Combustible</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="caja_chica" /> Caja Chica</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="cierres" /> Cierres</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="permiso" value="informe" /> Informe</label>
+            </div>
+          </div>
+
+          <div class="bg-gray-900/70 p-3.5 rounded-xl border border-gray-800 space-y-2">
+            <p class="text-xs font-bold text-amber-300 uppercase">Permisos App Móvil</p>
+            <div class="space-y-1.5 text-xs text-gray-300">
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="permiso" value="movil_bitacora" /> Bitácora / Asistencia Faena</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="permiso" value="movil_caja_chica" /> Ingreso Caja Chica</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="permiso" value="movil_combustible" /> Ingreso Combustible</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" name="permiso" value="movil_ruta" /> Ruta del Vehículo (Conductor)</label>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-gray-200 pt-2 border-t border-gray-800">
+              <input id="trab-activo" type="checkbox" checked class="rounded bg-gray-800 border-gray-600 text-icps-green" />
+              <span>Trabajador Activo en la Nómina</span>
+            </label>
+          </div>
+        </div>
+
+        <p id="modal-trab-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancelar-modal-trab"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-guardar-modal-trab"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Guardar Trabajador
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="px-6 py-4 border-t border-gray-800/80 bg-gray-950/60">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
+      <span>ICPS SpA · Sistema de Escritorio</span>
+      <div class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-white/95 border border-dps-red/30">
+        <img src="dps-software.png" alt="DPS Software - Integrando Soluciones" class="h-7 w-auto object-contain" />
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/trabajadores.js"></script>
+</body>
+</html>

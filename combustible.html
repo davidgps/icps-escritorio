@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1120" />
+  <title>ICPS SpA | Combustible - DPS Software</title>
+  <link rel="icon" type="image/x-icon" href="icono-icps.ico" />
+  <link rel="icon" type="image/png" href="icono-icps.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              cyan: '#00A8B5',
+              green: '#1DB936',
+              dark: '#0B1120',
+              card: '#111827'
+            },
+            dps: {
+              red: '#DC2626'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B1120;
+      color: #F3F4F6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid #1F2937;
+    }
+    input, select, textarea {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <header class="sticky top-0 z-30 bg-icps-dark/95 backdrop-blur border-b border-gray-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="bg-white/95 rounded-lg px-2.5 py-1 shrink-0">
+          <img src="ICPS-SPA.png" alt="Logo I.C.P.S. SpA" class="h-9 w-auto object-contain" />
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-icps-cyan/15 text-icps-cyan border border-icps-cyan/30 font-semibold">
+              COMBUSTIBLE ICPS SPA
+            </span>
+            <span class="text-xs text-gray-400 hidden sm:inline">RUT 77.274.394-7</span>
+          </div>
+          <p id="header-user-name" class="text-xs text-gray-300 font-medium truncate mt-0.5">ICPS SpA · RUT 77.274.394-7</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" id="btn-cerrar-sesion"
+          class="hidden px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">
+          Salir
+        </button>
+        <span id="live-clock" class="font-mono text-xs font-semibold text-icps-cyan bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg">
+          --/--/---- --:--:--
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="desktop-nav" class="hidden bg-gray-950/90 border-b border-gray-800 px-6 overflow-x-auto">
+    <div id="desktop-nav-links" class="max-w-7xl mx-auto flex items-center gap-1 py-2 text-xs font-semibold"></div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-6 space-y-6 flex-1">
+
+    <section class="panel-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-icps-cyan/15 text-icps-cyan">
+          Control de Abastecimiento · ICPS SpA
+        </span>
+        <h1 class="text-2xl font-black text-white mt-2">Registro de Combustible y Servicentros</h1>
+        <p class="text-sm text-gray-400 mt-1">
+          Búsqueda en flota o patente externa, servicentro con RUT chileno, tipo de combustible, litros, valor y control secuencial de kilometraje.
+        </p>
+      </div>
+      <div class="text-xs text-gray-400 bg-gray-900/90 border border-gray-800 rounded-xl px-4 py-3">
+        <div>Servicentros en BD: <strong id="count-servicentros" class="text-icps-cyan font-mono">0</strong></div>
+        <div class="mt-1">Cargas en BD: <strong id="count-cargas" class="text-icps-green font-mono">0</strong></div>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="panel-card rounded-2xl p-4">
+        <p class="text-[11px] uppercase font-semibold text-gray-400">Total Combustible ($)</p>
+        <p id="kpi-total-pesos" class="text-2xl font-black text-amber-300 font-mono mt-1">$0</p>
+        <p class="text-xs text-gray-400 mt-0.5">Monto acumulado registrado</p>
+      </div>
+      <div class="panel-card rounded-2xl p-4">
+        <p class="text-[11px] uppercase font-semibold text-gray-400">Litros Cargados</p>
+        <p id="kpi-total-litros" class="text-2xl font-black text-white font-mono mt-1">0 L</p>
+        <p class="text-xs text-gray-400 mt-0.5">Base para cálculo de rendimientos</p>
+      </div>
+      <div class="panel-card rounded-2xl p-4">
+        <p class="text-[11px] uppercase font-semibold text-gray-400">N° de Cargas</p>
+        <p id="kpi-num-cargas" class="text-2xl font-black text-icps-cyan font-mono mt-1">0</p>
+        <p class="text-xs text-gray-400 mt-0.5">Vales / boletas de combustible</p>
+      </div>
+      <div class="panel-card rounded-2xl p-4">
+        <p class="text-[11px] uppercase font-semibold text-gray-400">Último KM Registrado</p>
+        <p id="kpi-ultimo-km" class="text-2xl font-black text-icps-green font-mono mt-1">0 km</p>
+        <p id="kpi-ultima-patente" class="text-xs text-gray-400 mt-0.5">Sin cargas aún</p>
+      </div>
+    </div>
+
+    <div class="panel-card rounded-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Nueva Carga de Combustible</h2>
+          <p class="text-xs text-gray-400">Busca la patente de tu flota o ingresa una patente particular, y escribe el servicentro para autocompletar su RUT</p>
+        </div>
+        <span class="text-[10px] font-bold uppercase px-2.5 py-1 rounded bg-icps-green/15 text-icps-green">
+          Supabase Directo
+        </span>
+      </div>
+
+      <form id="form-combustible" class="space-y-4" autocomplete="off">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Fecha Carga *</label>
+            <input id="comb-fecha" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+
+          <div class="relative">
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Patente Vehículo *</label>
+            <input id="comb-patente" type="text" maxlength="6" required autocomplete="off" placeholder="Ej: HKPL41 o particular"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white uppercase font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+            <div id="sugerencias-flota"
+              class="hidden mt-1 rounded-xl bg-gray-950 border border-icps-cyan/50 divide-y divide-gray-800 max-h-48 overflow-y-auto shadow-xl z-30"></div>
+            <p id="info-ultimo-km-patente" class="text-[11px] text-icps-cyan mt-1">Último km: —</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Proyecto / Obra</label>
+            <select id="comb-proyecto"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="">General / Sin imputar</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-gray-900/80 border border-gray-800 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <label class="block text-xs font-bold text-icps-cyan uppercase">
+              Servicentro / Proveedor
+            </label>
+            <select id="select-servicentro"
+              class="px-3 py-1.5 rounded-lg bg-gray-950 border border-gray-700 text-xs text-white focus:outline-none focus:border-icps-cyan">
+              <option value="">-- Seleccionar servicentro --</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="relative">
+              <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Nombre Servicentro *</label>
+              <input id="comb-nombre-servicentro" type="text" required autocomplete="off" placeholder="Escribe para buscar o crear (ej: Copec Norte)"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-gray-950 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+              <div id="sugerencias-servicentro"
+                class="hidden mt-1 rounded-xl bg-gray-950 border border-icps-cyan/50 divide-y divide-gray-800 max-h-44 overflow-y-auto shadow-xl z-30"></div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">RUT Servicentro *</label>
+              <input id="comb-rut-servicentro" type="text" required placeholder="76.086.428-5"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-gray-950 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+              <input id="guardar-servicentro-catalogo" type="checkbox" checked
+                class="rounded border-gray-600 bg-gray-800 text-icps-cyan focus:ring-icps-cyan" />
+              <span>Guardar / actualizar este servicentro en Supabase</span>
+            </label>
+            <button type="button" id="btn-guardar-solo-servicentro"
+              class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-icps-cyan border border-gray-700">
+              + Guardar Servicentro
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Tipo Combustible *</label>
+            <select id="comb-tipo" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="Diesel">Diesel</option>
+              <option value="Bencina 93">Bencina 93</option>
+              <option value="Bencina 95">Bencina 95</option>
+              <option value="Bencina 97">Bencina 97</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Litros *</label>
+            <input id="comb-litros" type="number" min="0.01" step="0.01" required placeholder="45.50"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Valor Cargado ($) *</label>
+            <input id="comb-valor" type="number" min="1" step="1" required placeholder="45000"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Kilometraje (KM) *</label>
+            <input id="comb-km" type="number" min="0" step="1" required placeholder="125400"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">N° Vale / Boleta</label>
+            <input id="comb-documento" type="text" placeholder="Ej: Vale 88412"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Observación</label>
+            <input id="comb-observacion" type="text" placeholder="Detalle ruta / conductor"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div id="alerta-km-bloque" class="hidden p-3 rounded-xl bg-amber-950/50 border border-amber-700/60 text-xs text-amber-200 space-y-2">
+          <p id="alerta-km-texto"></p>
+          <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
+            <input id="confirmar-km-excepcion" type="checkbox" class="rounded border-amber-500 bg-gray-900" />
+            <span>Confirmar kilometraje de todos modos (cambio de tablero o ajuste verificado)</span>
+          </label>
+        </div>
+
+        <p id="comb-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+        <p id="comb-ok" class="hidden text-xs text-icps-green bg-emerald-950/40 border border-emerald-700/50 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-3 pt-1">
+          <button type="reset" id="btn-limpiar-comb"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Limpiar
+          </button>
+          <button type="submit" id="btn-guardar-comb"
+            class="px-6 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Registrar Carga
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <section class="panel-card rounded-2xl p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Historial de Cargas de Combustible</h2>
+          <p class="text-xs text-gray-400">Detalle por patente, servicentro, tipo de combustible, litros, valor y kilometraje</p>
+        </div>
+        <input id="filtro-combustible" type="text" placeholder="Filtrar por patente, servicentro o combustible..."
+          class="px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs w-full sm:w-72 focus:outline-none focus:border-icps-cyan" />
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+              <th class="py-2.5 pr-3">Fecha</th>
+              <th class="py-2.5 px-3">Patente / Obra</th>
+              <th class="py-2.5 px-3">Servicentro / RUT</th>
+              <th class="py-2.5 px-3">Combustible</th>
+              <th class="py-2.5 px-3 text-right">KM</th>
+              <th class="py-2.5 px-3 text-right">Litros</th>
+              <th class="py-2.5 px-3 text-right">Valor ($)</th>
+              <th class="py-2.5 pl-3 text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-combustible" class="divide-y divide-gray-800/80">
+            <tr>
+              <td colspan="8" class="py-6 text-center text-gray-400">Cargando cargas de combustible...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="px-6 py-4 border-t border-gray-800/80 bg-gray-950/60">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
+      <span>ICPS SpA · Control de Combustible</span>
+      <div class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-white/95 border border-dps-red/30">
+        <img src="dps-software.png" alt="DPS Software - Integrando Soluciones" class="h-7 w-auto object-contain" />
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/combustible.js"></script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1120" />
+  <title>ICPS SpA | Vehículos y Flota - DPS Software</title>
+  <link rel="icon" type="image/x-icon" href="icono-icps.ico" />
+  <link rel="icon" type="image/png" href="icono-icps.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              cyan: '#00A8B5',
+              green: '#1DB936',
+              dark: '#0B1120',
+              card: '#111827'
+            },
+            dps: {
+              red: '#DC2626'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B1120;
+      color: #F3F4F6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid #1F2937;
+    }
+    input, select, textarea {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <header class="sticky top-0 z-30 bg-icps-dark/95 backdrop-blur border-b border-gray-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="bg-white/95 rounded-lg px-2.5 py-1 shrink-0">
+          <img src="ICPS-SPA.png" alt="Logo I.C.P.S. SpA" class="h-9 w-auto object-contain" />
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-icps-cyan/15 text-icps-cyan border border-icps-cyan/30 font-semibold">
+              FLOTA Y DOCUMENTACIÓN ICPS SPA
+            </span>
+            <span class="text-xs text-gray-400 hidden sm:inline">RUT 77.274.394-7</span>
+          </div>
+          <p id="header-user-name" class="text-xs text-gray-300 font-medium truncate mt-0.5">ICPS SpA · RUT 77.274.394-7</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" id="btn-cerrar-sesion"
+          class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">
+          Salir
+        </button>
+        <span id="live-clock" class="font-mono text-xs font-semibold text-icps-cyan bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg">
+          --/--/---- --:--:--
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="desktop-nav" class="hidden bg-gray-950/90 border-b border-gray-800 px-6 overflow-x-auto">
+    <div id="desktop-nav-links" class="max-w-7xl mx-auto flex items-center gap-1 py-2 text-xs font-semibold"></div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-6 space-y-6 flex-1">
+
+    <div id="bloque-sin-permiso" class="hidden panel-card rounded-2xl p-6 max-w-xl mx-auto text-center space-y-3">
+      <h1 class="text-lg font-black text-white">Acceso Restringido</h1>
+      <p class="text-xs text-gray-400">Tu sesión actual no tiene permiso para ver o gestionar Vehículos y Flota o no has iniciado sesión en escritorio.</p>
+      <a href="index.html" class="inline-block px-4 py-2.5 rounded-xl text-xs font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green">
+        Volver a Panel y Obras
+      </a>
+    </div>
+
+    <section id="bloque-vehiculos" class="hidden space-y-6">
+      <div class="panel-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-icps-cyan/15 text-icps-cyan">
+            Camiones Pluma, Camionetas y Revisiones Técnicas · ICPS SpA
+          </span>
+          <h1 class="text-2xl font-black text-white mt-2">Vehículos y Flota</h1>
+          <p class="text-sm text-gray-400 mt-1">
+            Control de patente, chasis, motor, odómetro, estanque y vencimientos de Revisión Técnica, Permiso de Circulación, SOAP y Grúa.
+          </p>
+        </div>
+        <button type="button" id="btn-abrir-modal-vehiculo"
+          class="inline-flex items-center justify-center px-4 py-3 rounded-xl text-sm font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition shrink-0">
+          + Nuevo Vehículo
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Total Flota</p>
+          <p id="kpi-flota-total" class="text-2xl font-black text-white mt-1">0</p>
+          <p id="kpi-flota-desglose" class="text-xs text-icps-cyan mt-0.5">0 pluma · 0 camionetas</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Revisión Técnica Vencida</p>
+          <p id="kpi-rt-vencida" class="text-2xl font-black text-red-400 mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Requiere renovación urgente</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Revisión por Vencer (≤30 días)</p>
+          <p id="kpi-rt-por-vencer" class="text-2xl font-black text-amber-300 mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Agendar en planta PRT</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Revisión Técnica al Día</p>
+          <p id="kpi-rt-vigente" class="text-2xl font-black text-icps-green mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Documentación vigente</p>
+        </div>
+      </div>
+
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Detalle Técnico y Documental de Vehículos</h2>
+            <p class="text-xs text-gray-400">Busca por patente, marca, modelo, chasis, motor o estado de revisión técnica</p>
+          </div>
+          <input id="filtro-vehiculos" type="text" placeholder="Filtrar por patente, modelo, chasis..."
+            class="px-3.5 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs w-full sm:w-64 focus:outline-none focus:border-icps-cyan" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">Patente</th>
+                <th class="py-2.5 px-3">Vehículo y Equipo</th>
+                <th class="py-2.5 px-3">Chasis / Motor</th>
+                <th class="py-2.5 px-3 text-right">Odómetro / Estanque</th>
+                <th class="py-2.5 px-3">Revisión Técnica</th>
+                <th class="py-2.5 px-3">Permiso / SOAP / Grúa</th>
+                <th class="py-2.5 pl-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-vehiculos" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-gray-400">Cargando flota de vehículos...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Crear / Modificar Vehículo -->
+  <div id="modal-vehiculo" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="panel-card rounded-2xl max-w-2xl w-full p-6 border border-gray-700 shadow-2xl space-y-4 my-8">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-icps-green/20 text-icps-green">
+            Ficha de Vehículo
+          </span>
+          <h3 id="modal-veh-titulo" class="text-lg font-extrabold text-white mt-1">Nuevo Vehículo</h3>
+          <p class="text-xs text-gray-400">Patente (6 caracteres), chasis, motor, odómetro y vencimientos documentales</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-veh"
+          class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-modal-vehiculo" class="space-y-3.5">
+        <input id="veh-id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Patente (6 car.) *</label>
+            <input id="veh-patente" type="text" maxlength="6" required placeholder="Ej: HKPL41"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white uppercase font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Tipo Vehículo *</label>
+            <select id="veh-tipo"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="Camión Pluma">Camión Pluma</option>
+              <option value="Camioneta">Camioneta</option>
+              <option value="Furgón">Furgón</option>
+              <option value="Camión">Camión</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Estado Operativo</label>
+            <select id="veh-estado"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan">
+              <option value="Operativo">Operativo</option>
+              <option value="Por Vencer">Por Vencer</option>
+              <option value="Observada">Observada</option>
+              <option value="En Taller">En Taller</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Marca *</label>
+            <input id="veh-marca" type="text" required placeholder="Ej: Mercedes-Benz"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Modelo *</label>
+            <input id="veh-modelo" type="text" required placeholder="Ej: Atego 1828"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Año *</label>
+            <input id="veh-ano" type="number" min="1980" max="2030" required placeholder="2022"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Color *</label>
+            <input id="veh-color" type="text" required placeholder="Blanco"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Equipo de Levante / Pluma</label>
+            <input id="veh-grua" type="text" placeholder="Ej: Grúa Palfinger PK 17001"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Certificación Grúa Vence</label>
+            <input id="veh-cert-grua" type="date"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Número de Chasis / VIN *</label>
+            <input id="veh-chasis" type="text" required placeholder="Ej: 9BM958068KB148210"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white uppercase font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Número de Motor *</label>
+            <input id="veh-motor" type="text" required placeholder="Ej: 90696400841920"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white uppercase font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Odómetro Actual (km) *</label>
+            <input id="veh-odometro" type="number" min="0" step="1" required placeholder="0"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Capacidad Estanque (Litros) *</label>
+            <input id="veh-estanque" type="number" min="1" step="1" required placeholder="80"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Revisión Técnica Vence *</label>
+            <input id="veh-rt" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Permiso Circulación Vence *</label>
+            <input id="veh-pc" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">SOAP Vence *</label>
+            <input id="veh-soap" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase mb-1">Observaciones</label>
+          <textarea id="veh-obs" rows="2" placeholder="Notas de mantención, asignación o planta de revisión..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-icps-cyan"></textarea>
+        </div>
+
+        <p id="modal-veh-error" class="hidden text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-3"></p>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancelar-modal-veh"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700">
+            Cancelar
+          </button>
+          <button type="submit" id="btn-guardar-modal-veh"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Guardar Vehículo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="px-6 py-4 border-t border-gray-800/80 bg-gray-950/60">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
+      <span>ICPS SpA · Sistema de Escritorio</span>
+      <div class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-white/95 border border-dps-red/30">
+        <img src="dps-software.png" alt="DPS Software - Integrando Soluciones" class="h-7 w-auto object-contain" />
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/vehiculos.js"></script>
+</body>
+</html>
