@@ -1,23 +1,11 @@
 iniciarRelojChile('live-clock');
 aplicarEncabezadoUsuario('header-user-name');
 
-const STORAGE_GER_CAJA_KEY = 'icps_rendiciones_caja_chica_v1';
-const STORAGE_GER_BITACORAS_CLAVES = [
-  'icps_terreno_bitacora_v1',
-  'icps_bitacora_v1',
-  'icps_bitacoras_v1'
-];
 const TABLAS_GER_COMPRAS = [
   'compras_gastos',
   'facturas_compras',
   'ordenes_compra',
   'gastos_proyecto'
-];
-const CLAVES_GER_COMPRAS_LOCAL = [
-  'icps_compras_gastos_v1',
-  'icps_compras_v1',
-  'icps_facturas_v1',
-  'compras_icps_v1'
 ];
 
 let gerProyectos = [];
@@ -137,32 +125,15 @@ function gerEsHerramienta(item) {
   return /herramient|taladro|esmeril|sierra|winche|tecle|epp|equipo|maquinaria/.test(texto);
 }
 
-function gerLeerLocal(claves) {
-  for (const clave of claves) {
-    try {
-      const raw = localStorage.getItem(clave);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-      if (parsed && typeof parsed === 'object') {
-        for (const v of Object.values(parsed)) {
-          if (Array.isArray(v)) return v;
-        }
-      }
-    } catch (_) {}
-  }
-  return [];
-}
-
 async function gerCargarCompras() {
-  if (!db) return gerLeerLocal(CLAVES_GER_COMPRAS_LOCAL);
+  if (!db) return [];
   for (const tabla of TABLAS_GER_COMPRAS) {
     try {
       const res = await db.from(tabla).select('*');
       if (!res.error && Array.isArray(res.data)) return res.data;
     } catch (_) {}
   }
-  return gerLeerLocal(CLAVES_GER_COMPRAS_LOCAL);
+  return [];
 }
 
 async function gerCargarCombustible() {
@@ -175,13 +146,21 @@ async function gerCargarCombustible() {
 }
 
 async function gerCargarBitacoras() {
-  if (db) {
-    try {
-      const res = await db.from('bitacoras').select('*');
-      if (!res.error && Array.isArray(res.data)) return res.data;
-    } catch (_) {}
-  }
-  return gerLeerLocal(STORAGE_GER_BITACORAS_CLAVES);
+  if (!db) return [];
+  try {
+    const res = await db.from('bitacoras').select('*');
+    if (!res.error && Array.isArray(res.data)) return res.data;
+  } catch (_) {}
+  return [];
+}
+
+async function gerCargarCaja() {
+  if (!db) return [];
+  try {
+    const res = await db.from('rendiciones_caja_chica').select('*');
+    if (!res.error && Array.isArray(res.data)) return res.data;
+  } catch (_) {}
+  return [];
 }
 
 function gerCalcularObra(p) {
@@ -591,14 +570,7 @@ async function gerCargarDatos() {
     gerCompras = await gerCargarCompras();
     gerCombustible = await gerCargarCombustible();
     gerBitacoras = await gerCargarBitacoras();
-
-    gerCaja = gerLeerLocal([STORAGE_GER_CAJA_KEY]);
-    try {
-      const resCaja = await db.from('rendiciones_caja_chica').select('*');
-      if (!resCaja.error && Array.isArray(resCaja.data) && resCaja.data.length > 0) {
-        gerCaja = resCaja.data;
-      }
-    } catch (_) {}
+    gerCaja = await gerCargarCaja();
 
     gerPoblarSelector();
     gerRenderizarTodo();

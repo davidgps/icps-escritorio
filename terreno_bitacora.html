@@ -199,7 +199,7 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label for="bit-fecha" class="block text-gray-300 font-semibold uppercase mb-1">Fecha *</label>
+              <label for="bit-fecha" class="block text-gray-300 font-semibold uppercase mb-1">Fecha Inicio / Jornada *</label>
               <input id="bit-fecha" type="date" required class="w-full rounded-xl bg-gray-900 border border-gray-700 px-3 py-2 text-white focus:outline-none focus:border-icps-cyan" />
             </div>
             <div>
@@ -281,7 +281,7 @@
               <div>
                 <span class="font-semibold text-white">Georreferencia No Transable (GPS Actual) y Puntos de Trabajo del Día</span>
                 <p class="text-[11px] text-gray-400">
-                  Latitud y longitud son <strong class="text-amber-300">solo lectura por GPS Actual</strong> (nadie puede editarlas). Cada vez que agregues un punto debes marcar el <strong class="text-icps-cyan">GPS Actual</strong> del momento.
+                  Latitud y longitud son <strong class="text-amber-300">solo lectura por GPS Actual</strong> (nadie puede editarlas). Si el punto o cierre ocurre otro día (ej. día 13 a la 01:00), ajusta la <strong class="text-icps-cyan">Fecha Punto / Cierre</strong> y marca el <strong class="text-icps-cyan">GPS Actual</strong>.
                 </p>
               </div>
               <div class="flex items-center gap-4 font-mono">
@@ -307,8 +307,12 @@
                 </select>
               </div>
               <div class="md:col-span-2">
+                <label for="bit-punto-fecha" class="block text-[10px] font-semibold uppercase text-gray-400 mb-1">Fecha Punto/Cierre</label>
+                <input id="bit-punto-fecha" type="date" class="w-full rounded-xl bg-gray-950 border border-gray-700 px-2 py-2 text-white font-mono focus:outline-none focus:border-icps-cyan" />
+              </div>
+              <div class="md:col-span-1">
                 <label for="bit-punto-hora" class="block text-[10px] font-semibold uppercase text-gray-400 mb-1">Hora</label>
-                <input id="bit-punto-hora" type="time" class="w-full rounded-xl bg-gray-950 border border-gray-700 px-2.5 py-2 text-white font-mono focus:outline-none focus:border-icps-cyan" />
+                <input id="bit-punto-hora" type="time" class="w-full rounded-xl bg-gray-950 border border-gray-700 px-1.5 py-2 text-white font-mono focus:outline-none focus:border-icps-cyan" />
               </div>
               <div class="md:col-span-2">
                 <label for="bit-punto-lat" class="block text-[10px] font-semibold uppercase text-gray-400 mb-1">Latitud (Bloqueada)</label>
@@ -320,14 +324,14 @@
                 <input id="bit-punto-lng" type="text" readonly tabindex="-1" placeholder="Solo GPS Actual"
                   class="w-full rounded-xl bg-gray-950/60 border border-gray-800 px-2.5 py-2 text-icps-cyan font-mono cursor-not-allowed select-none" />
               </div>
-              <div class="md:col-span-3 flex gap-1.5">
+              <div class="md:col-span-2 flex gap-1.5">
                 <button id="btn-capturar-gps" type="button"
-                  class="flex-1 px-2.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-icps-cyan font-semibold border border-gray-700">
+                  class="flex-1 px-2 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-icps-cyan font-semibold border border-gray-700">
                   GPS Actual
                 </button>
                 <a id="btn-abrir-maps-modal" href="#" target="_blank" rel="noopener noreferrer"
-                  class="flex-1 inline-flex items-center justify-center px-2.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 font-semibold transition opacity-40 pointer-events-none">
-                  Google Maps
+                  class="flex-1 inline-flex items-center justify-center px-2 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 font-semibold transition opacity-40 pointer-events-none">
+                  Maps
                 </a>
               </div>
             </div>

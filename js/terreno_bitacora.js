@@ -1,26 +1,14 @@
 /* ============================================================================
    MÓDULO TERRENO_BITACORA · SISTEMA ICPS
-   1. Estado, constantes y utilidades base (con regla RUT chileno)
+   1. Estado y utilidades base (con regla RUT chileno)
    2. Sesión, permisos y navegación
-   3. Catálogos de solo lectura (proyectos, vehículos, trabajadores) y cálculo HH
+   3. Catálogos desde Supabase (proyectos, vehículos, trabajadores) y cálculo HH
    4. Búsquedas interactivas (proyecto, vehículo, responsable, cuadrilla)
    5. Georreferencia no transable (GPS Actual) + Puntos ilimitados + Horas Auto
-   6. Persistencia en bitácoras (Supabase + localStorage) y modal
+   6. Persistencia directa en Supabase (bitacoras) y modal
    ============================================================================ */
 
-// --- 1. Estado, constantes y utilidades base ---
-const STORAGE_TERRENO_BITACORA_KEY = 'icps_terreno_bitacora_v1';
-
-const FLOTA_RESPALDO_BIT = [
-  { patente: 'HKPL41', tipo_vehiculo: 'Camión Pluma', marca: 'Mercedes-Benz', modelo: 'Atego 1828' },
-  { patente: 'JTRM82', tipo_vehiculo: 'Camión Pluma', marca: 'Mercedes-Benz', modelo: 'Atego 1828' },
-  { patente: 'LFDX19', tipo_vehiculo: 'Camioneta', marca: 'Toyota', modelo: 'Hilux 2.8 4x4' },
-  { patente: 'PGTW55', tipo_vehiculo: 'Camioneta', marca: 'Toyota', modelo: 'Hilux 2.4 4x4' },
-  { patente: 'RKLN27', tipo_vehiculo: 'Camioneta', marca: 'Nissan', modelo: 'NP300 Navara 2.3 4x4' },
-  { patente: 'SHBV63', tipo_vehiculo: 'Camioneta', marca: 'Nissan', modelo: 'NP300 Frontier 2.3 4x2' },
-  { patente: 'TVMP91', tipo_vehiculo: 'Camioneta', marca: 'Mitsubishi', modelo: 'L200 Katana 2.4 4x4' }
-];
-
+// --- 1. Estado y utilidades base ---
 const estadoBitacora = {
   registros: [],
   proyectos: [],
@@ -30,7 +18,6 @@ const estadoBitacora = {
   puntosJornada: [],
   gpsActualCapturado: false,
   candidatoCuadrilla: null,
-  tablaDisponible: null,
   cargandoCatalogos: null
 };
 
@@ -42,6 +29,26 @@ function obtenerClienteDbBit() {
     return window.db;
   }
   return null;
+}
+
+function obtenerFechaHoyChileIso() {
+  if (typeof obtenerFechaHoraChile === 'function') {
+    return obtenerFechaHoraChile().isoDate;
+  }
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const map = {};
+  partes.forEach((p) => { map[p.type] = p.value; });
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+function normalizarFechaIsoBit(fechaRaw) {
+  const m = String(fechaRaw || '').trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : String(fechaRaw || '').slice(0, 10);
 }
 
 function escBit(val) {
@@ -169,6 +176,98 @@ function mostrarAlertaBit(msg, esError = false) {
   el.classList.remove('hidden');
 }
 
+function esBitacoraCerradaEnAlerta(b) {
+  const estado = String(b?.estado_jornada || 'En Curso').trim().toLowerCase();
+  if (estado === 'cerrada') return true;
+  const pts = Array.isArray(b?.puntos_json) ? b.puntos_json : [];
+  const ultimo = pts.length ? pts[pts.length - 1] : null;
+  const tipoUltimo = String(ultimo?.tipo || b?.tipo_hito || '').trim().toLowerCase();
+  return tipoUltimo.includes('cierre') || tipoUltimo.includes('término') || tipoUltimo.includes('termino');
+}
+
+function asegurarContenedorAlertaAnteriores() {
+  let box = document.getElementById('bit-alerta-abiertas-anteriores');
+  if (box) return box;
+
+  const ancla =
+    document.getElementById('bit-alerta') ||
+    document.getElementById('tabla-bitacoras')?.closest('section, div.rounded-2xl') ||
+    document.getElementById('bloque-bitacoras');
+
+  if (!ancla || !ancla.parentNode) return null;
+
+  box = document.createElement('div');
+  box.id = 'bit-alerta-abiertas-anteriores';
+  box.className = 'hidden mb-4';
+  ancla.parentNode.insertBefore(box, ancla);
+  return box;
+}
+
+function renderizarAlertaBitacorasAbiertasAnteriores() {
+  const box = asegurarContenedorAlertaAnteriores();
+  if (!box) return;
+
+  const hoyChile = obtenerFechaHoyChileIso();
+  const abiertasAnteriores = estadoBitacora.registros.filter((b) => {
+    const fechaBit = normalizarFechaIsoBit(b.fecha);
+    return !esBitacoraCerradaEnAlerta(b) && fechaBit && fechaBit < hoyChile;
+  });
+
+  if (!abiertasAnteriores.length) {
+    box.innerHTML = '';
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.className = 'rounded-2xl border border-amber-500/50 bg-amber-950/40 px-4 py-3.5 text-xs text-amber-100 space-y-2.5 mb-4';
+  box.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="font-bold text-amber-300 text-sm">
+        Aviso: Hay ${abiertasAnteriores.length} bitácora(s) abierta(s) de días anteriores a hoy (${escBit(hoyChile)})
+      </div>
+      <span class="text-[11px] font-mono text-amber-200/80">Requiere revisión / cierre administrativo</span>
+    </div>
+    <div class="space-y-1.5">
+      ${abiertasAnteriores.map((b) => {
+        const fechaBit = normalizarFechaIsoBit(b.fecha);
+        const codProy = normalizarCodigoProyBit(b.codigo_proyecto);
+        const pat = normalizarPatenteBit(b.patente);
+        const resp = b.responsable_nombre || 'Sin responsable';
+        const rut = formatearRutBit(b.responsable_rut || '');
+        const ultEst = b.ultimo_estado ? ` · ${b.ultimo_estado}` : '';
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-950/75 border border-amber-800/50 px-3 py-2">
+            <div class="min-w-0">
+              <span class="font-mono font-bold text-amber-300">${escBit(fechaBit)}</span>
+              <span class="mx-1.5 text-gray-500">|</span>
+              <strong class="text-white">${escBit(resp)}</strong>
+              ${rut ? `<span class="font-mono text-[10px] text-gray-400">(${escBit(rut)})</span>` : ''}
+              <span class="mx-1.5 text-gray-500">·</span>
+              <span class="font-mono text-icps-cyan">${escBit(codProy || 'SIN-OBRA')}</span>
+              ${pat ? `<span class="font-mono text-gray-300">· ${escBit(pat)}</span>` : ''}
+              <span class="text-[11px] text-amber-200/80">${escBit(ultEst)}</span>
+            </div>
+            <button type="button" data-abrir-pendiente="${escBit(b.id)}"
+              class="btn-abrir-pendiente px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 text-[11px] font-bold shrink-0">
+              Revisar / Cerrar
+            </button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  box.querySelectorAll('.btn-abrir-pendiente').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idBuscado = btn.getAttribute('data-abrir-pendiente');
+      const fila = estadoBitacora.registros.find((x) => String(x.id) === String(idBuscado));
+      if (fila) void abrirModalBitacora(fila);
+    });
+  });
+
+  box.classList.remove('hidden');
+}
+
 function bloquearCamposGpsEnModal() {
   ['bit-punto-lat', 'bit-punto-lng'].forEach((id) => {
     const el = document.getElementById(id);
@@ -206,7 +305,7 @@ function inicializarEncabezadoYPermisos() {
   return true;
 }
 
-// --- 3. Catálogos de solo lectura y cálculo HH ---
+// --- 3. Catálogos desde Supabase y cálculo HH ---
 function horaAMinutos(hhmm) {
   const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
   if (!m) return null;
@@ -216,24 +315,43 @@ function horaAMinutos(hhmm) {
   return h * 60 + min;
 }
 
-function calcularHorasAutomaticasDesdePuntos(puntos, horaEventoFallback = '') {
-  const lista = Array.isArray(puntos) ? puntos : [];
-  const minutosValidos = lista
-    .map((p) => horaAMinutos(p?.hora))
-    .filter((v) => v != null);
+function fechaHoraAMinutosAbsolutos(fechaIso, hhmm, fechaBaseIso = '') {
+  const mins = horaAMinutos(hhmm);
+  if (mins == null) return null;
+  const fStr = normalizarFechaIsoBit(fechaIso || fechaBaseIso);
+  const mFecha = fStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!mFecha) return mins;
+  const utcMs = Date.UTC(Number(mFecha[1]), Number(mFecha[2]) - 1, Number(mFecha[3]));
+  return Math.round(utcMs / 60000) + mins;
+}
 
-  if (minutosValidos.length >= 2) {
-    const inicio = minutosValidos[0];
-    let fin = minutosValidos[minutosValidos.length - 1];
+function calcularHorasAutomaticasDesdePuntos(puntos, horaEventoFallback = '', fechaBaseFallback = '') {
+  const lista = Array.isArray(puntos) ? puntos : [];
+  const marcas = lista
+    .map((p) => {
+      const mAbs = fechaHoraAMinutosAbsolutos(p?.fecha, p?.hora, fechaBaseFallback);
+      const mSolo = horaAMinutos(p?.hora);
+      return { mAbs, mSolo };
+    })
+    .filter((x) => x.mSolo != null);
+
+  if (marcas.length >= 2) {
+    const tieneFechasEnPuntos = lista.some((p) => Boolean(normalizarFechaIsoBit(p?.fecha)));
+    if (tieneFechasEnPuntos && marcas.every((x) => x.mAbs != null)) {
+      const diffMin = marcas[marcas.length - 1].mAbs - marcas[0].mAbs;
+      return Math.round(Math.max(0, diffMin / 60) * 100) / 100;
+    }
+    const inicio = marcas[0].mSolo;
+    let fin = marcas[marcas.length - 1].mSolo;
     if (fin < inicio) fin += 24 * 60;
     const diffHoras = Math.max(0, (fin - inicio) / 60);
     return Math.round(diffHoras * 100) / 100;
   }
 
-  if (minutosValidos.length === 1 && horaEventoFallback) {
+  if (marcas.length === 1 && horaEventoFallback) {
     const mEv = horaAMinutos(horaEventoFallback);
-    if (mEv != null && mEv !== minutosValidos[0]) {
-      let diff = mEv - minutosValidos[0];
+    if (mEv != null && mEv !== marcas[0].mSolo) {
+      let diff = mEv - marcas[0].mSolo;
       if (diff < 0) diff += 24 * 60;
       return Math.round((diff / 60) * 100) / 100;
     }
@@ -244,9 +362,10 @@ function calcularHorasAutomaticasDesdePuntos(puntos, horaEventoFallback = '') {
 
 function calcularCostoHoraTrabajador(trabajador, usarReal = false) {
   if (!trabajador) return 0;
+  const sueldoImponible = Number(trabajador.sueldo_imponible || 0);
   const sueldoBase = usarReal
-    ? Number(trabajador.sueldo_imponible || trabajador.total_imponible || trabajador.sueldo_aprox || 0)
-    : Number(trabajador.sueldo_aprox || trabajador.sueldo_imponible || trabajador.total_imponible || 0);
+    ? sueldoImponible
+    : Number(trabajador.sueldo_aprox || sueldoImponible || 0);
   const horasMes = Number(trabajador.horas_mensuales || 180) || 180;
   return sueldoBase > 0 ? sueldoBase / horasMes : 0;
 }
@@ -264,7 +383,7 @@ function buscarTrabajadorPorRutONombre(rut, nombre) {
 function obtenerHorasFilaBitacora(fila) {
   const puntos = Array.isArray(fila?.puntos_json) ? fila.puntos_json : [];
   if (puntos.length >= 2) {
-    return calcularHorasAutomaticasDesdePuntos(puntos, fila?.hora_evento || '');
+    return calcularHorasAutomaticasDesdePuntos(puntos, fila?.hora_evento || '', fila?.fecha || '');
   }
   return Math.max(0, Number(fila?.horas_imputadas || 0));
 }
@@ -318,54 +437,64 @@ async function cargarCatalogosBitacora(forzarRecarga = false) {
   const ejecutarLectura = async () => {
     const cliente = obtenerClienteDbBit();
     if (!cliente) {
-      mostrarAlertaBit('No se cargó el cliente de Supabase. Verifica que supabase-js@2 esté incluido en terreno_bitacora.html antes de config.js.', true);
-      estadoBitacora.vehiculos = [...FLOTA_RESPALDO_BIT];
+      estadoBitacora.proyectos = [];
+      estadoBitacora.vehiculos = [];
+      estadoBitacora.trabajadores = [];
       poblarFiltroProyectosBitacora();
+      mostrarAlertaBit('No hay conexión con el cliente de Supabase.', true);
       return;
     }
 
-    const resProy = await cliente.from('proyectos').select('*');
+    const [resProy, resVeh, resTrab] = await Promise.all([
+      cliente.from('proyectos').select('*'),
+      cliente.from('vehiculos').select('*'),
+      cliente.from('trabajadores').select('*')
+    ]);
+
     if (resProy.error) {
-      mostrarAlertaBit(`Error leyendo proyectos: ${resProy.error.message}`, true);
-    } else if (Array.isArray(resProy.data)) {
-      estadoBitacora.proyectos = [...resProy.data].sort((a, b) =>
-        obtenerCodigoProyectoObj(a).localeCompare(obtenerCodigoProyectoObj(b), 'es')
-      );
+      estadoBitacora.proyectos = [];
+      mostrarAlertaBit(`Error leyendo proyectos desde Supabase: ${resProy.error.message}`, true);
+    } else {
+      estadoBitacora.proyectos = Array.isArray(resProy.data)
+        ? [...resProy.data].sort((a, b) =>
+            obtenerCodigoProyectoObj(a).localeCompare(obtenerCodigoProyectoObj(b), 'es')
+          )
+        : [];
     }
 
-    const resVeh = await cliente.from('vehiculos').select('*');
-    const mapaVeh = new Map();
-    FLOTA_RESPALDO_BIT.forEach((v) => mapaVeh.set(normalizarPatenteBit(v.patente), { ...v }));
-    if (!resVeh.error && Array.isArray(resVeh.data) && resVeh.data.length > 0) {
-      resVeh.data.forEach((v) => {
-        const pat = normalizarPatenteBit(v.patente);
-        if (!pat) return;
-        mapaVeh.set(pat, {
-          patente: pat,
-          tipo_vehiculo: v.tipo_vehiculo || 'Camioneta',
-          marca: v.marca || '',
-          modelo: v.modelo || ''
-        });
-      });
+    if (resVeh.error) {
+      estadoBitacora.vehiculos = [];
+      mostrarAlertaBit(`Error leyendo vehículos desde Supabase: ${resVeh.error.message}`, true);
+    } else {
+      estadoBitacora.vehiculos = Array.isArray(resVeh.data)
+        ? resVeh.data
+            .filter((v) => v && normalizarPatenteBit(v.patente))
+            .map((v) => ({
+              ...v,
+              patente: normalizarPatenteBit(v.patente),
+              tipo_vehiculo: v.tipo_vehiculo || 'Camioneta',
+              marca: v.marca || '',
+              modelo: v.modelo || ''
+            }))
+            .sort((a, b) => a.patente.localeCompare(b.patente, 'es'))
+        : [];
     }
-    estadoBitacora.vehiculos = Array.from(mapaVeh.values()).sort((a, b) =>
-      normalizarPatenteBit(a.patente).localeCompare(normalizarPatenteBit(b.patente), 'es')
-    );
 
-    const resTrab = await cliente.from('trabajadores').select('*');
     if (resTrab.error) {
-      mostrarAlertaBit(`Error leyendo trabajadores: ${resTrab.error.message}`, true);
-    } else if (Array.isArray(resTrab.data)) {
-      estadoBitacora.trabajadores = resTrab.data
-        .filter((t) => t.activo !== false)
-        .map((t) => ({
-          ...t,
-          rut: obtenerRutTrabajadorObj(t),
-          nombre_completo: obtenerNombreTrabajadorObj(t),
-          cargo: obtenerCargoTrabajadorObj(t)
-        }))
-        .filter((t) => t.nombre_completo || t.rut)
-        .sort((a, b) => a.nombre_completo.localeCompare(b.nombre_completo, 'es'));
+      estadoBitacora.trabajadores = [];
+      mostrarAlertaBit(`Error leyendo trabajadores desde Supabase: ${resTrab.error.message}`, true);
+    } else {
+      estadoBitacora.trabajadores = Array.isArray(resTrab.data)
+        ? resTrab.data
+            .map((t) => ({
+              ...t,
+              rut: obtenerRutTrabajadorObj(t),
+              nombre_completo: obtenerNombreTrabajadorObj(t),
+              cargo: obtenerCargoTrabajadorObj(t)
+            }))
+            .filter((t) => t.nombre_completo || t.rut)
+            .sort((a, b) => a.nombre_completo.localeCompare(b.nombre_completo, 'es'))
+        : [];
     }
 
     poblarFiltroProyectosBitacora();
@@ -438,7 +567,7 @@ async function buscarProyectosEnModal() {
   }).slice(0, 25);
 
   if (!matches.length) {
-    box.innerHTML = `<div class="px-3 py-2 text-gray-400">Sin proyectos que coincidan (${estadoBitacora.proyectos.length} cargados).</div>`;
+    box.innerHTML = `<div class="px-3 py-2 text-gray-400">Sin proyectos en Supabase que coincidan (${estadoBitacora.proyectos.length} cargados).</div>`;
     box.classList.remove('hidden');
     return;
   }
@@ -506,7 +635,7 @@ async function buscarVehiculosEnModal() {
   }).slice(0, 15);
 
   if (!matches.length) {
-    box.innerHTML = '<div class="px-3 py-2 text-gray-400">Sin vehículos que coincidan.</div>';
+    box.innerHTML = `<div class="px-3 py-2 text-gray-400">Sin vehículos en Supabase que coincidan (${estadoBitacora.vehiculos.length} cargados).</div>`;
     box.classList.remove('hidden');
     return;
   }
@@ -590,7 +719,7 @@ async function mostrarSugerenciasTrabajador(inputRutId, inputNomId, boxId, porRu
   }).slice(0, 25);
 
   if (!matches.length) {
-    box.innerHTML = `<div class="px-3 py-2 text-gray-400">Sin trabajadores que coincidan (${estadoBitacora.trabajadores.length} cargados).</div>`;
+    box.innerHTML = `<div class="px-3 py-2 text-gray-400">Sin trabajadores en Supabase que coincidan (${estadoBitacora.trabajadores.length} cargados).</div>`;
     box.classList.remove('hidden');
     return;
   }
@@ -734,7 +863,8 @@ function refrescarHorasCalculadasModal() {
   }
   if (!badge) return;
   const horaEv = document.getElementById('bit-hora')?.value || '';
-  const horas = calcularHorasAutomaticasDesdePuntos(estadoBitacora.puntosJornada, horaEv);
+  const fechaBase = document.getElementById('bit-fecha')?.value || '';
+  const horas = calcularHorasAutomaticasDesdePuntos(estadoBitacora.puntosJornada, horaEv, fechaBase);
   badge.textContent = `${horas.toLocaleString('es-CL', { maximumFractionDigits: 2 })} h`;
 }
 
@@ -765,6 +895,8 @@ function renderizarPuntosJornadaModal() {
     return;
   }
 
+  const fechaBase = normalizarFechaIsoBit(document.getElementById('bit-fecha')?.value || '');
+
   box.innerHTML = estadoBitacora.puntosJornada.map((pt, idx) => {
     const tieneCoords =
       pt.latitud != null && pt.longitud != null && pt.latitud !== '' && pt.longitud !== '' &&
@@ -773,12 +905,14 @@ function renderizarPuntosJornadaModal() {
       ? `${Number(pt.latitud).toFixed(6)}, ${Number(pt.longitud).toFixed(6)} (GPS bloqueado)`
       : (pt.lugar ? 'Referencia lugar' : 'Sin GPS');
     const urlMaps = construirUrlGoogleMapsDesdeDatos(pt.latitud, pt.longitud, pt.lugar);
+    const fechaPt = normalizarFechaIsoBit(pt?.fecha);
+    const fechaTag = fechaPt && fechaPt !== fechaBase ? `[${fechaPt}] ` : '';
 
     return `
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-950/90 border border-gray-800 px-3 py-2 text-[11px]">
         <div class="flex flex-wrap items-center gap-2 min-w-0">
           <span class="font-mono text-[10px] text-gray-500">${idx + 1}.</span>
-          <span class="font-mono font-bold text-icps-cyan">${escBit(pt.hora || '--:--')}</span>
+          <span class="font-mono font-bold text-icps-cyan">${escBit(fechaTag)}${escBit(pt.hora || '--:--')}</span>
           <span class="font-bold text-white">${escBit(pt.tipo || 'Punto')}</span>
           <span class="font-mono text-gray-400">${escBit(gpsTxt)}</span>
           ${pt.lugar ? `<span class="text-gray-200">${escBit(pt.lugar)}</span>` : ''}
@@ -813,6 +947,8 @@ function obtenerNombreProyectoBit(cod) {
 }
 
 function renderizarBitacoras() {
+  renderizarAlertaBitacorasAbiertasAnteriores();
+
   const proyFiltro = normalizarCodigoProyBit(document.getElementById('filtro-bit-proyecto')?.value || '');
   const hitoFiltro = (document.getElementById('filtro-bit-hito')?.value || '').trim();
   const txtFiltro = normalizarTextoBit(document.getElementById('filtro-bit-texto')?.value || '');
@@ -825,7 +961,7 @@ function renderizarBitacoras() {
       ? b.cuadrilla_json.map((x) => `${x.nombre || ''} ${x.rut || ''}`).join(' ')
       : '';
     const ptosStr = Array.isArray(b.puntos_json)
-      ? b.puntos_json.map((p) => `${p.tipo || ''} ${p.hora || ''} ${p.lugar || ''}`).join(' ')
+      ? b.puntos_json.map((p) => `${p.fecha || ''} ${p.tipo || ''} ${p.hora || ''} ${p.lugar || ''}`).join(' ')
       : '';
     const nomProy = obtenerNombreProyectoBit(b.codigo_proyecto);
     return (
@@ -851,7 +987,7 @@ function renderizarBitacoras() {
     horasSum += c.horas;
     estSum += b.es_estimativo === false ? 0 : c.estimado;
     realSum += b.es_estimativo === false ? c.real : 0;
-    if ((b.estado_jornada || 'En Curso') === 'En Curso') enCursoCount += 1;
+    if (!esBitacoraCerradaEnAlerta(b)) enCursoCount += 1;
   });
 
   document.getElementById('kpi-bit-total').textContent = String(filtradas.length);
@@ -864,7 +1000,7 @@ function renderizarBitacoras() {
   if (!tbody) return;
 
   if (!filtradas.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-gray-400">No hay registros de bitácora para el filtro actual.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-gray-400">No hay registros de bitácora en Supabase para el filtro actual.</td></tr>';
     return;
   }
 
@@ -879,6 +1015,7 @@ function renderizarBitacoras() {
     const urlMaps = construirUrlGoogleMaps(b);
     const montoMostrar = b.es_estimativo === false ? c.real : c.estimado;
     const etiquetaMonto = b.es_estimativo === false ? 'Cierre real' : 'Estimativo';
+    const fechaFila = normalizarFechaIsoBit(b.fecha);
 
     const puntosHtml = puntos.length
       ? puntos.map((pt, i) => {
@@ -887,10 +1024,12 @@ function renderizarBitacoras() {
             pt.latitud != null && pt.longitud != null && pt.latitud !== '' && pt.longitud !== '' &&
             !Number.isNaN(Number(pt.latitud)) && !Number.isNaN(Number(pt.longitud));
           const coordTxt = tieneCoords ? `${Number(pt.latitud).toFixed(6)}, ${Number(pt.longitud).toFixed(6)}` : '';
+          const fechaPt = normalizarFechaIsoBit(pt?.fecha);
+          const fechaLbl = fechaPt && fechaPt !== fechaFila ? `${fechaPt} ` : '';
           return `
             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span class="font-mono text-[10px] text-gray-500">${i + 1}.</span>
-              <span class="font-mono text-icps-cyan">${escBit(pt.hora || '--:--')}</span>
+              <span class="font-mono text-icps-cyan">${escBit(fechaLbl)}${escBit(pt.hora || '--:--')}</span>
               <span class="font-semibold text-white">${escBit(pt.tipo || 'Punto')}</span>
               ${coordTxt ? `<span class="font-mono text-[10px] text-gray-400">[${escBit(coordTxt)}]</span>` : ''}
               ${pt.lugar ? `<span class="text-gray-300">· ${escBit(pt.lugar)}</span>` : ''}
@@ -959,63 +1098,44 @@ function renderizarBitacoras() {
   });
 }
 
-// --- 6. Persistencia y modal ---
-function leerBitacorasLocal() {
-  try {
-    const raw = localStorage.getItem(STORAGE_TERRENO_BITACORA_KEY) || localStorage.getItem('icps_bitacora_v1') || localStorage.getItem('icps_bitacoras_v1');
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return arr;
-    }
-  } catch (_) {}
-  return [];
-}
-
-function guardarBitacorasLocal(lista) {
-  try {
-    const json = JSON.stringify(lista);
-    localStorage.setItem(STORAGE_TERRENO_BITACORA_KEY, json);
-    localStorage.setItem('icps_bitacora_v1', json);
-  } catch (_) {}
-}
-
+// --- 6. Persistencia directa en Supabase y modal ---
 async function cargarBitacoras() {
   const cliente = obtenerClienteDbBit();
-  if (cliente) {
-    const { data, error } = await cliente.from('bitacoras').select('*').order('fecha', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      estadoBitacora.tablaDisponible = true;
-      estadoBitacora.registros = data;
-      guardarBitacorasLocal(estadoBitacora.registros);
-      renderizarBitacoras();
-      return;
-    }
-    if (error) estadoBitacora.tablaDisponible = false;
+  if (!cliente) {
+    estadoBitacora.registros = [];
+    renderizarBitacoras();
+    mostrarAlertaBit('No se pudo conectar con Supabase para leer bitácoras.', true);
+    return;
   }
 
-  estadoBitacora.registros = leerBitacorasLocal();
+  const { data, error } = await cliente.from('bitacoras').select('*').order('fecha', { ascending: false });
+  if (error) {
+    estadoBitacora.registros = [];
+    renderizarBitacoras();
+    mostrarAlertaBit(`Error leyendo bitacoras en Supabase (${error.code || 'error'}): ${error.message}`, true);
+    return;
+  }
+
+  estadoBitacora.registros = Array.isArray(data) ? data : [];
   renderizarBitacoras();
 }
 
 async function eliminarBitacora(id, etiqueta = '') {
   if (!confirm(`¿Eliminar el registro de bitácora ${etiqueta || id}?`)) return;
   const cliente = obtenerClienteDbBit();
-
-  if (cliente && estadoBitacora.tablaDisponible === true && !String(id).startsWith('local-bit-')) {
-    const { error } = await cliente.from('bitacoras').delete().eq('id', id);
-    if (error) {
-      mostrarAlertaBit(`Error al eliminar en Supabase: ${error.message}`, true);
-      return;
-    }
-    await cargarBitacoras();
-    mostrarAlertaBit('Registro eliminado in situ desde escritorio.', false);
+  if (!cliente) {
+    mostrarAlertaBit('No hay conexión con Supabase para eliminar el registro.', true);
     return;
   }
 
-  estadoBitacora.registros = estadoBitacora.registros.filter((b) => String(b.id) !== String(id));
-  guardarBitacorasLocal(estadoBitacora.registros);
-  renderizarBitacoras();
-  mostrarAlertaBit('Registro eliminado.', false);
+  const { error } = await cliente.from('bitacoras').delete().eq('id', id);
+  if (error) {
+    mostrarAlertaBit(`Error al eliminar en Supabase: ${error.message}`, true);
+    return;
+  }
+
+  await cargarBitacoras();
+  mostrarAlertaBit('Registro eliminado en Supabase.', false);
 }
 
 async function abrirModalBitacora(fila = null) {
@@ -1027,16 +1147,17 @@ async function abrirModalBitacora(fila = null) {
   estadoBitacora.candidatoCuadrilla = null;
   estadoBitacora.gpsActualCapturado = false;
 
-  if (!estadoBitacora.proyectos.length || !estadoBitacora.trabajadores.length) {
+  if (!estadoBitacora.proyectos.length || !estadoBitacora.vehiculos.length || !estadoBitacora.trabajadores.length) {
     await cargarCatalogosBitacora();
   }
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = obtenerFechaHoyChileIso();
   const ahora = new Date().toTimeString().slice(0, 5);
 
   if (fila) {
+    const fechaFila = fila.fecha ? normalizarFechaIsoBit(fila.fecha) : hoy;
     document.getElementById('bit-id').value = fila.id;
-    document.getElementById('bit-fecha').value = fila.fecha ? String(fila.fecha).slice(0, 10) : hoy;
+    document.getElementById('bit-fecha').value = fechaFila;
     document.getElementById('bit-hora').value = fila.hora_evento ? String(fila.hora_evento).slice(0, 5) : ahora;
     document.getElementById('bit-hito').value = fila.tipo_hito || 'Inicio / Asistencia';
     seleccionarProyectoEnModal(fila.codigo_proyecto, '', '', true);
@@ -1051,6 +1172,8 @@ async function abrirModalBitacora(fila = null) {
     document.getElementById('bit-rut-resp').value = formatearRutBit(fila.responsable_rut || '');
     document.getElementById('bit-nombre-resp').value = fila.responsable_nombre || '';
     document.getElementById('bit-punto-tipo').value = 'Punto de Trabajo';
+    const ptoFechaEl = document.getElementById('bit-punto-fecha');
+    if (ptoFechaEl) ptoFechaEl.value = hoy;
     document.getElementById('bit-punto-hora').value = ahora;
     document.getElementById('bit-punto-lat').value = '';
     document.getElementById('bit-punto-lng').value = '';
@@ -1082,6 +1205,8 @@ async function abrirModalBitacora(fila = null) {
     document.getElementById('bit-buscar-cuad-rut').value = '';
     document.getElementById('bit-buscar-cuad-nom').value = '';
     document.getElementById('bit-punto-tipo').value = 'Inicio / Asistencia';
+    const ptoFechaEl = document.getElementById('bit-punto-fecha');
+    if (ptoFechaEl) ptoFechaEl.value = hoy;
     document.getElementById('bit-punto-hora').value = ahora;
     document.getElementById('bit-punto-lat').value = '';
     document.getElementById('bit-punto-lng').value = '';
@@ -1137,6 +1262,15 @@ function enlazarEventos() {
   document.getElementById('filtro-bit-hito')?.addEventListener('change', renderizarBitacoras);
   document.getElementById('filtro-bit-texto')?.addEventListener('input', renderizarBitacoras);
   document.getElementById('bit-hora')?.addEventListener('change', refrescarHorasCalculadasModal);
+  document.getElementById('bit-fecha')?.addEventListener('change', renderizarPuntosJornadaModal);
+
+  document.getElementById('bit-punto-tipo')?.addEventListener('change', (e) => {
+    const val = String(e.target.value || '').toLowerCase();
+    const selEstado = document.getElementById('bit-estado');
+    if (selEstado && (val.includes('cierre') || val.includes('término') || val.includes('termino'))) {
+      selEstado.value = 'Cerrada';
+    }
+  });
 
   const abrirSugerenciaRespPorRut = (e) => {
     if (e && (e.type === 'input' || e.type === 'keyup')) {
@@ -1343,11 +1477,14 @@ function enlazarEventos() {
 
     const tipoSel = document.getElementById('bit-punto-tipo')?.value || 'Punto de Trabajo';
     const tipoFinal = tipoSel === 'Punto de Trabajo' ? siguienteEtiquetaPuntoTrabajo() : tipoSel;
+    const fechaBase = normalizarFechaIsoBit(document.getElementById('bit-fecha')?.value || '') || obtenerFechaHoyChileIso();
+    const fechaPunto = normalizarFechaIsoBit(document.getElementById('bit-punto-fecha')?.value || '') || fechaBase;
     const hora = document.getElementById('bit-punto-hora')?.value || new Date().toTimeString().slice(0, 5);
     const lugar = document.getElementById('bit-punto-lugar')?.value?.trim() || '';
 
     estadoBitacora.puntosJornada.push({
       tipo: tipoFinal,
+      fecha: fechaPunto,
       hora,
       latitud: Number(latVal),
       longitud: Number(lngVal),
@@ -1371,6 +1508,13 @@ function enlazarEventos() {
     const btn = document.getElementById('btn-guardar-modal-bit');
     errEl.classList.add('hidden');
 
+    const cliente = obtenerClienteDbBit();
+    if (!cliente) {
+      errEl.textContent = 'No hay conexión con Supabase para guardar el registro.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
     const idEdicion = document.getElementById('bit-id').value.trim();
     const fecha = document.getElementById('bit-fecha').value;
     const horaEvento = document.getElementById('bit-hora').value || null;
@@ -1390,6 +1534,7 @@ function enlazarEventos() {
     const latActual = document.getElementById('bit-punto-lat')?.value?.trim() || '';
     const lngActual = document.getElementById('bit-punto-lng')?.value?.trim() || '';
     const lugarActual = document.getElementById('bit-punto-lugar')?.value?.trim() || '';
+    const fechaPuntoActual = normalizarFechaIsoBit(document.getElementById('bit-punto-fecha')?.value || '') || fecha;
     const horaPuntoActual = document.getElementById('bit-punto-hora')?.value || horaEvento || '';
     const tipoPuntoSel = document.getElementById('bit-punto-tipo')?.value || tipoHito;
     const tipoPuntoActual = tipoPuntoSel === 'Punto de Trabajo' ? siguienteEtiquetaPuntoTrabajo() : tipoPuntoSel;
@@ -1398,6 +1543,7 @@ function enlazarEventos() {
     if (estadoBitacora.gpsActualCapturado && latActual !== '' && lngActual !== '') {
       puntosFinales.push({
         tipo: tipoPuntoActual,
+        fecha: fechaPuntoActual,
         hora: horaPuntoActual,
         latitud: Number(latActual),
         longitud: Number(lngActual),
@@ -1416,11 +1562,11 @@ function enlazarEventos() {
     const latFinal = primerPunto.latitud != null ? primerPunto.latitud : null;
     const lngFinal = primerPunto.longitud != null ? primerPunto.longitud : null;
     const ubicacionTexto =
-      puntosFinales.map((p) => [p.hora, p.tipo, p.lugar].filter(Boolean).join(' ')).join(' | ') ||
+      puntosFinales.map((p) => [p.fecha && p.fecha !== fecha ? `[${p.fecha}]` : '', p.hora, p.tipo, p.lugar].filter(Boolean).join(' ')).join(' | ') ||
       ultimoPunto.lugar ||
       null;
 
-    const horas = calcularHorasAutomaticasDesdePuntos(puntosFinales, horaEvento || '');
+    const horas = calcularHorasAutomaticasDesdePuntos(puntosFinales, horaEvento || '', fecha);
 
     const veh = estadoBitacora.vehiculos.find((v) => normalizarPatenteBit(v.patente) === patente);
     const tipoVehiculo = veh?.tipo_vehiculo || 'Camioneta';
@@ -1445,11 +1591,13 @@ function enlazarEventos() {
       return;
     }
 
+    const proyObj = estadoBitacora.proyectos.find((p) => obtenerCodigoProyectoObj(p) === codigoProyecto);
     const basePayload = {
       fecha,
       hora_evento: horaEvento,
       tipo_hito: tipoHito,
       codigo_proyecto: codigoProyecto,
+      proyecto_id: proyObj?.id ? String(proyObj.id) : null,
       patente,
       tipo_vehiculo: tipoVehiculo,
       responsable_rut: rutResp,
@@ -1457,11 +1605,13 @@ function enlazarEventos() {
       cuadrilla_json: estadoBitacora.cuadrilla,
       puntos_json: puntosFinales,
       cantidad_cuadrilla: totalPersonas,
+      horas_calculadas: horas,
       horas_imputadas: horas,
       latitud: latFinal,
       longitud: lngFinal,
       ubicacion_texto: ubicacionTexto,
       detalle_faena: detalleFaena,
+      ultimo_estado: tipoHito,
       estado_jornada: estadoJornada,
       es_estimativo: esEstimativo,
       origen: 'Escritorio',
@@ -1475,37 +1625,24 @@ function enlazarEventos() {
       monto_real_hh: costos.real
     };
 
-    const cliente = obtenerClienteDbBit();
-    if (cliente && estadoBitacora.tablaDisponible === true) {
-      btn.disabled = true;
-      btn.textContent = 'Guardando...';
-      const res = idEdicion && !String(idEdicion).startsWith('local-bit-')
-        ? await cliente.from('bitacoras').update(payload).eq('id', idEdicion).select().single()
-        : await cliente.from('bitacoras').insert({ id: `bit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...payload }).select().single();
-      btn.disabled = false;
-      btn.textContent = idEdicion ? 'Guardar Cambios' : 'Guardar Registro';
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    const idRegistro = idEdicion || `bit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const res = idEdicion
+      ? await cliente.from('bitacoras').update(payload).eq('id', idRegistro).select().single()
+      : await cliente.from('bitacoras').insert({ id: idRegistro, ...payload }).select().single();
+    btn.disabled = false;
+    btn.textContent = idEdicion ? 'Guardar Cambios' : 'Guardar Registro';
 
-      if (res.error) {
-        errEl.textContent = `Error al guardar en Supabase: ${res.error.message}`;
-        errEl.classList.remove('hidden');
-        return;
-      }
-
-      cerrarModalBitacora();
-      await cargarBitacoras();
-      mostrarAlertaBit('Registro de bitácora guardado correctamente.', false);
+    if (res.error) {
+      errEl.textContent = `Error al guardar en Supabase: ${res.error.message}`;
+      errEl.classList.remove('hidden');
       return;
     }
 
-    if (idEdicion) {
-      estadoBitacora.registros = estadoBitacora.registros.map((b) => (String(b.id) === String(idEdicion) ? { ...b, ...payload } : b));
-    } else {
-      estadoBitacora.registros.unshift({ id: `local-bit-${Date.now()}`, ...payload });
-    }
-    guardarBitacorasLocal(estadoBitacora.registros);
     cerrarModalBitacora();
-    renderizarBitacoras();
-    mostrarAlertaBit('Registro guardado localmente.', false);
+    await cargarBitacoras();
+    mostrarAlertaBit('Registro de bitácora guardado directamente en Supabase.', false);
   });
 
   document.addEventListener('click', (e) => {

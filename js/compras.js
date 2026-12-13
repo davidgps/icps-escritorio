@@ -1,453 +1,322 @@
-const STORAGE_COMPRAS_KEY = 'icps_compras_gastos_v1';
-const STORAGE_COMPRAS_SEEDED_KEY = 'icps_compras_gastos_seeded_v1';
-const STORAGE_PROVEEDORES_KEY = 'icps_proveedores_v1';
-
-const COMPRAS_INICIALES_SEED = [
-  {
-    id: 'seed-fc-1041',
-    codigo_proyecto: 'PRO-001-2026',
-    numero_factura: '1041',
-    fecha_factura: '2026-12-03',
-    periodo_cierre: '2026-12',
-    proveedor_nombre: 'Distribuidora Eléctrica Sur',
-    proveedor_rut: '76.412.890-3',
-    categoria: 'Transformadores y Equipos',
-    detalle_producto: 'Transformador trifásico 45 kVA MT/BT',
-    cantidad: 1,
-    monto_neto: 3450000,
-    iva: 655500,
-    monto_total: 4105500,
-    factura_atrasada: false,
-    observaciones: 'Compra directa para poda y empalme sector Huife Pucon.'
-  },
-  {
-    id: 'seed-fc-1042',
-    codigo_proyecto: 'PRO-001-2026',
-    numero_factura: '1042',
-    fecha_factura: '2026-11-26',
-    periodo_cierre: '2026-12',
-    proveedor_nombre: 'Ferretería Industrial Temuco',
-    proveedor_rut: '77.891.234-K',
-    categoria: 'Pernos y Ferretería',
-    detalle_producto: 'Pernos ojo galvanizados 5/8" x 250 mm y golillas',
-    cantidad: 120,
-    monto_neto: 288000,
-    iva: 54720,
-    monto_total: 342720,
-    factura_atrasada: true,
-    observaciones: 'Factura entregada atrasada en diciembre correspondiente a encargo de noviembre.'
-  },
-  {
-    id: 'seed-fc-1043',
-    codigo_proyecto: 'PRO-002-2026',
-    numero_factura: '8834',
-    fecha_factura: '2026-12-05',
-    periodo_cierre: '2026-12',
-    proveedor_nombre: 'Cables y Cobre del Pacífico',
-    proveedor_rut: '76.109.542-1',
-    categoria: 'Cobre y Conductores',
-    detalle_producto: 'Cable de cobre desnudo temple duro 35 mm2 (rollo)',
-    cantidad: 3,
-    monto_neto: 1260000,
-    iva: 239400,
-    monto_total: 1499400,
-    factura_atrasada: false,
-    observaciones: 'Para puesta a tierra y líneas BT de obra.'
-  }
-];
-
-let comprasCache = [];
-let proyectosActivosCache = [];
-let proveedoresCache = [];
-let tablaSupabaseComprasDisponible = null;
-
 iniciarRelojChile('live-clock');
 aplicarEncabezadoUsuario('header-user-name');
-renderizarNavEscritorio('compras.html');
 
-function formatearCLPCompra(monto) {
-  return `$${Math.round(Number(monto || 0)).toLocaleString('es-CL')}`;
+const TABLA_COMPRAS_PRINCIPAL = 'compras_gastos';
+const TABLAS_COMPRAS_RESPALDO_LECTURA = [
+  'compras_gastos',
+  'facturas_compras',
+  'ordenes_compra',
+  'gastos_proyecto'
+];
+const TABLA_PROVEEDORES = 'proveedores';
+
+let comprasRegistros = [];
+let comprasProyectos = [];
+let comprasProveedores = [];
+let compraEditandoId = null;
+
+function compEsc(v) {
+  if (typeof escaparHtml === 'function') return escaparHtml(v ?? '');
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function formatearFechaCLCompra(isoDate) {
-  if (!isoDate) return '—';
-  const partes = String(isoDate).slice(0, 10).split('-');
-  if (partes.length !== 3) return String(isoDate);
-  return `${partes[2]}-${partes[1]}-${partes[0]}`;
+function compFormatearCLP(n) {
+  const num = Number(n || 0);
+  const signo = num < 0 ? '-' : '';
+  return `${signo}$${Math.abs(Math.round(num)).toLocaleString('es-CL')}`;
 }
 
-function normalizarCompraFila(row) {
-  const fecha = row.fecha_factura || row.fecha || '';
-  const periodo = row.periodo_cierre || row.periodo || String(fecha).slice(0, 7) || '2026-12';
-  const neto = Number(row.monto_neto ?? row.neto ?? 0);
-  const iva = Number(row.iva ?? Math.round(neto * 0.19));
-  const total = Number(row.monto_total ?? row.total ?? neto + iva);
+function compNormalizarCodigo(c) {
+  return String(c || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+function compLimpiarRut(r) {
+  const clean = String(r || '').replace(/[^0-9kK]/g, '').toUpperCase();
+  if (clean.length < 2) return String(r || '').trim().toUpperCase();
+  return `${clean.slice(0, -1)}-${clean.slice(-1)}`;
+}
+
+function compHoyISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function compPeriodoActual() {
+  return compHoyISO().slice(0, 7);
+}
+
+function compFormatearFecha(iso) {
+  if (!iso) return '—';
+  const str = String(iso).slice(0, 10);
+  const parts = str.split('-');
+  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  return str;
+}
+
+function compMostrarErrorModal(msg) {
+  const el = document.getElementById('modal-compra-error');
+  if (!el) return;
+  if (!msg) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+}
+
+function compMostrarEstadoTabla(msg, esError = false) {
+  const tbody = document.getElementById('tabla-compras');
+  if (!tbody) return;
+  const color = esError ? 'text-red-400' : 'text-gray-400';
+  tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-xs ${color}">${compEsc(msg)}</td></tr>`;
+}
+
+function compVerificarPermisoCompras() {
+  const sesion = typeof obtenerSesionUsuario === 'function' ? obtenerSesionUsuario() : null;
+  const bloqueSinPermiso = document.getElementById('bloque-sin-permiso');
+  const bloqueCompras = document.getElementById('bloque-compras');
+
+  if (!sesion || !sesion.rut || sesion.acceso_escritorio === false) {
+    bloqueCompras?.classList.add('hidden');
+    bloqueSinPermiso?.classList.remove('hidden');
+    return false;
+  }
+
+  bloqueSinPermiso?.classList.add('hidden');
+  bloqueCompras?.classList.remove('hidden');
+  document.getElementById('desktop-nav')?.classList.remove('hidden');
+  if (typeof renderizarNavEscritorio === 'function') {
+    renderizarNavEscritorio('compras.html');
+  }
+  return true;
+}
+
+function compNormalizarFila(r) {
+  const codigo = compNormalizarCodigo(
+    r.codigo_proyecto ?? r.proyecto_codigo ?? r.codigo ?? r.obra ?? 'GENERAL'
+  );
+  const fechaStr = String(r.fecha || r.fecha_factura || r.fecha_documento || r.created_at || compHoyISO()).slice(0, 10);
+  const periodoStr = String(r.mes_cierre || r.periodo || fechaStr.slice(0, 7) || compPeriodoActual()).slice(0, 7);
+
+  const netoRaw = r.monto_neto ?? r.neto;
+  const ivaRaw = r.monto_iva ?? r.iva;
+  const totalRaw = r.monto_total ?? r.total ?? r.monto ?? r.valor;
+
+  let neto = netoRaw !== undefined && netoRaw !== null && netoRaw !== '' ? Number(netoRaw) : NaN;
+  let total = totalRaw !== undefined && totalRaw !== null && totalRaw !== '' ? Number(totalRaw) : NaN;
+  let iva = ivaRaw !== undefined && ivaRaw !== null && ivaRaw !== '' ? Number(ivaRaw) : NaN;
+
+  if (!Number.isFinite(neto) && Number.isFinite(total)) {
+    neto = Math.round(total / 1.19);
+  }
+  if (!Number.isFinite(neto)) neto = 0;
+
+  if (!Number.isFinite(iva)) {
+    iva = Number.isFinite(total) ? Math.max(0, Math.round(total - neto)) : Math.round(neto * 0.19);
+  }
+  if (!Number.isFinite(total)) {
+    total = Math.round(neto + iva);
+  }
+
+  const proyObj = comprasProyectos.find((p) => compNormalizarCodigo(p.codigo_proyecto) === codigo);
 
   return {
-    ...row,
-    id: row.id ?? row.uuid ?? `row-${Math.random().toString(36).slice(2, 8)}`,
-    codigo_proyecto: row.codigo_proyecto || row.proyecto || '',
-    numero_factura: row.numero_factura || row.nro_factura || row.factura || '',
-    fecha_factura: fecha,
-    periodo_cierre: periodo,
-    proveedor_nombre: row.proveedor_nombre || row.proveedor || '',
-    proveedor_rut: row.proveedor_rut || row.rut_proveedor || '',
-    categoria: row.categoria || 'Materiales Eléctricos',
-    detalle_producto: row.detalle_producto || row.producto || row.detalle || '',
-    cantidad: Number(row.cantidad ?? 1),
-    monto_neto: neto,
-    iva,
-    monto_total: total,
-    factura_atrasada: Boolean(row.factura_atrasada ?? row.atrasada ?? false),
-    observaciones: row.observaciones || ''
+    id: r.id,
+    codigo_proyecto: codigo || 'GENERAL',
+    nombre_proyecto: String(r.nombre_proyecto || r.proyecto_nombre || proyObj?.nombre_proyecto || '').trim(),
+    numero_factura: String(r.numero_factura || r.numero_documento || r.nro_documento || r.folio || '').trim(),
+    periodo: periodoStr,
+    fecha: fechaStr,
+    proveedor: String(r.proveedor_nombre || r.proveedor || r.razon_social || '').trim(),
+    rut_proveedor: compLimpiarRut(r.proveedor_rut || r.rut_proveedor || r.rut || ''),
+    categoria: String(r.categoria || r.tipo_gasto || r.rubro || 'Materiales Eléctricos').trim(),
+    detalle: String(r.producto_detalle || r.detalle || r.glosa || r.descripcion || '').trim(),
+    cantidad: Number(r.cantidad || 1) || 1,
+    neto: Math.round(neto),
+    iva: Math.round(iva),
+    total: Math.round(total),
+    atrasada: Boolean(r.factura_atrasada ?? r.atrasada ?? false),
+    observaciones: String(r.observaciones || r.observacion || '').trim(),
+    estado: String(r.estado || 'Imputado').trim()
   };
 }
 
-function leerComprasLocal() {
-  try {
-    const raw = localStorage.getItem(STORAGE_COMPRAS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch (_) {}
+async function compCargarDatos() {
+  if (!compVerificarPermisoCompras()) return;
 
-  if (!localStorage.getItem(STORAGE_COMPRAS_SEEDED_KEY)) {
-    const inicial = COMPRAS_INICIALES_SEED.map((c) => ({ ...c }));
-    guardarComprasLocal(inicial);
-    localStorage.setItem(STORAGE_COMPRAS_SEEDED_KEY, '1');
-    return inicial;
-  }
-  return [];
-}
-
-function guardarComprasLocal(lista) {
-  try {
-    localStorage.setItem(STORAGE_COMPRAS_KEY, JSON.stringify(lista));
-  } catch (_) {}
-}
-
-function leerProveedoresLocal() {
-  const mapa = new Map();
-  try {
-    const raw = localStorage.getItem(STORAGE_PROVEEDORES_KEY);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        arr.forEach((p) => {
-          const nombre = String(p.nombre || '').trim();
-          const rut = String(p.rut || '').trim().toUpperCase();
-          if (nombre) mapa.set(`${nombre.toLowerCase()}|${rut}`, { nombre, rut });
-        });
-      }
-    }
-  } catch (_) {}
-
-  COMPRAS_INICIALES_SEED.forEach((c) => {
-    const nombre = String(c.proveedor_nombre || '').trim();
-    const rut = String(c.proveedor_rut || '').trim().toUpperCase();
-    if (nombre) mapa.set(`${nombre.toLowerCase()}|${rut}`, { nombre, rut });
-  });
-
-  comprasCache.forEach((c) => {
-    const nombre = String(c.proveedor_nombre || '').trim();
-    const rut = String(c.proveedor_rut || '').trim().toUpperCase();
-    if (nombre) mapa.set(`${nombre.toLowerCase()}|${rut}`, { nombre, rut });
-  });
-
-  return Array.from(mapa.values());
-}
-
-async function registrarProveedor(nombre, rut) {
-  const nom = String(nombre || '').trim();
-  const r = String(rut || '').trim().toUpperCase();
-  if (!nom) return;
-
-  const actual = leerProveedoresLocal();
-  const existe = actual.some((p) => p.nombre.toLowerCase() === nom.toLowerCase() && (p.rut || '') === r);
-  if (!existe) {
-    actual.push({ nombre: nom, rut: r });
-    try {
-      localStorage.setItem(STORAGE_PROVEEDORES_KEY, JSON.stringify(actual));
-    } catch (_) {}
-  }
-  proveedoresCache = actual;
-
-  if (db) {
-    try {
-      await db.from('proveedores').upsert({ nombre: nom, rut: r || null }, { onConflict: 'rut' });
-    } catch (_) {}
-  }
-}
-
-async function cargarProyectosActivos() {
-  if (!db) return;
-  const { data, error } = await db
-    .from('proyectos')
-    .select('codigo_proyecto, nombre_proyecto, estado')
-    .order('codigo_proyecto', { ascending: true });
-
-  if (!error && Array.isArray(data)) {
-    proyectosActivosCache = data.filter((p) => (p.estado || 'Activo') !== 'Cerrado');
-  }
-}
-
-function sincronizarNombreProyectoSeleccionado() {
-  const inputCod = document.getElementById('compra-proyecto');
-  const lblNom = document.getElementById('compra-proyecto-nombre');
-  if (!inputCod || !lblNom) return;
-  const cod = inputCod.value.trim().toUpperCase();
-  const match = proyectosActivosCache.find((p) => String(p.codigo_proyecto || '').toUpperCase() === cod);
-  lblNom.textContent = match ? `${match.codigo_proyecto} · ${match.nombre_proyecto}` : '';
-}
-
-function renderizarSugerenciasProyecto() {
-  const input = document.getElementById('compra-proyecto');
-  const box = document.getElementById('sugerencias-proyecto');
-  if (!input || !box) return;
-
-  const q = input.value.trim().toLowerCase();
-  const matches = proyectosActivosCache.filter((p) => {
-    if (!q) return true;
-    return (
-      String(p.codigo_proyecto || '').toLowerCase().includes(q) ||
-      String(p.nombre_proyecto || '').toLowerCase().includes(q)
-    );
-  });
-
-  if (!matches.length) {
-    box.classList.add('hidden');
+  if (!db) {
+    compMostrarEstadoTabla('No hay conexión inicializada con Supabase.', true);
     return;
   }
 
-  box.innerHTML = matches.map((p) => `
-    <button type="button" data-cod="${escaparHtml(p.codigo_proyecto)}"
-      class="w-full text-left px-3 py-2 hover:bg-gray-800 flex items-center justify-between gap-2">
-      <span class="font-mono font-bold text-icps-cyan shrink-0">${escaparHtml(p.codigo_proyecto)}</span>
-      <span class="text-gray-200 truncate">${escaparHtml(p.nombre_proyecto)}</span>
-    </button>
-  `).join('');
+  compMostrarEstadoTabla('Cargando facturas y compras desde Supabase...', false);
 
-  box.querySelectorAll('button[data-cod]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      input.value = btn.getAttribute('data-cod') || '';
-      sincronizarNombreProyectoSeleccionado();
-      box.classList.add('hidden');
-    });
-  });
+  try {
+    const resProy = await db.from('proyectos').select('*');
+    comprasProyectos = !resProy.error && Array.isArray(resProy.data) ? resProy.data : [];
 
-  box.classList.remove('hidden');
-}
+    const resProv = await db.from(TABLA_PROVEEDORES).select('*');
+    comprasProveedores = !resProv.error && Array.isArray(resProv.data) ? resProv.data : [];
 
-function renderizarSugerenciasProveedor() {
-  const inputProv = document.getElementById('compra-proveedor');
-  const inputRut = document.getElementById('compra-rut-prov');
-  const box = document.getElementById('sugerencias-proveedor');
-  if (!inputProv || !box) return;
+    let dataCompras = null;
+    let ultimoError = null;
 
-  const lista = leerProveedoresLocal();
-  const qProv = inputProv.value.trim().toLowerCase();
-  const qRut = (inputRut?.value || '').trim().toLowerCase();
-
-  const matches = lista.filter((p) => {
-    if (!qProv && !qRut) return true;
-    const matchNom = qProv ? p.nombre.toLowerCase().includes(qProv) : true;
-    const matchRut = qRut ? (p.rut || '').toLowerCase().includes(qRut) : true;
-    return matchNom && matchRut;
-  });
-
-  if (!matches.length) {
-    box.classList.add('hidden');
-    return;
-  }
-
-  box.innerHTML = matches.map((p, idx) => `
-    <button type="button" data-prov-idx="${idx}"
-      class="w-full text-left px-3 py-2 hover:bg-gray-800 flex items-center justify-between gap-2">
-      <span class="font-semibold text-white truncate">${escaparHtml(p.nombre)}</span>
-      <span class="font-mono text-[11px] text-amber-300 shrink-0">${escaparHtml(p.rut || 'Sin RUT')}</span>
-    </button>
-  `).join('');
-
-  box.querySelectorAll('button[data-prov-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.getAttribute('data-prov-idx'));
-      const sel = matches[idx];
-      if (sel) {
-        inputProv.value = sel.nombre;
-        if (inputRut && sel.rut) inputRut.value = sel.rut;
+    for (const tabla of TABLAS_COMPRAS_RESPALDO_LECTURA) {
+      const res = await db.from(tabla).select('*');
+      if (!res.error && Array.isArray(res.data)) {
+        dataCompras = res.data;
+        ultimoError = null;
+        break;
       }
-      box.classList.add('hidden');
-    });
-  });
+      if (res.error) {
+        ultimoError = `${tabla}: ${res.error.message}`;
+      }
+    }
 
-  box.classList.remove('hidden');
-}
-
-function recalcularMontosDesdeNeto() {
-  const neto = Math.max(0, Math.round(Number(document.getElementById('compra-neto')?.value || 0)));
-  const iva = Math.round(neto * 0.19);
-  const total = neto + iva;
-  document.getElementById('compra-iva').value = String(iva);
-  document.getElementById('compra-total').value = String(total);
-}
-
-function abrirModalCompra(compra = null) {
-  const modal = document.getElementById('modal-compra');
-  const errEl = document.getElementById('modal-compra-error');
-  if (!modal) return;
-  errEl.classList.add('hidden');
-  document.getElementById('sugerencias-proyecto')?.classList.add('hidden');
-  document.getElementById('sugerencias-proveedor')?.classList.add('hidden');
-
-  if (compra) {
-    document.getElementById('compra-id').value = compra.id;
-    document.getElementById('compra-proyecto').value = compra.codigo_proyecto || '';
-    document.getElementById('compra-numero').value = compra.numero_factura || '';
-    document.getElementById('compra-periodo').value = compra.periodo_cierre || '2026-12';
-    document.getElementById('compra-fecha').value = compra.fecha_factura ? String(compra.fecha_factura).slice(0, 10) : '2026-12-07';
-    document.getElementById('compra-proveedor').value = compra.proveedor_nombre || '';
-    document.getElementById('compra-rut-prov').value = compra.proveedor_rut || '';
-    document.getElementById('compra-categoria').value = compra.categoria || 'Materiales Eléctricos';
-    document.getElementById('compra-detalle').value = compra.detalle_producto || '';
-    document.getElementById('compra-cantidad').value = Number(compra.cantidad || 1);
-    document.getElementById('compra-neto').value = Number(compra.monto_neto || 0);
-    document.getElementById('compra-iva').value = Number(compra.iva || 0);
-    document.getElementById('compra-total').value = Number(compra.monto_total || 0);
-    document.getElementById('compra-atrasada').checked = Boolean(compra.factura_atrasada);
-    document.getElementById('compra-obs').value = compra.observaciones || '';
-    document.getElementById('modal-compra-titulo').textContent = `Modificar Factura N° ${compra.numero_factura || ''}`;
-    document.getElementById('btn-guardar-modal-compra').textContent = 'Guardar Cambios';
-  } else {
-    document.getElementById('compra-id').value = '';
-    document.getElementById('compra-proyecto').value = '';
-    document.getElementById('compra-numero').value = '';
-    document.getElementById('compra-periodo').value = '2026-12';
-    document.getElementById('compra-fecha').value = '2026-12-07';
-    document.getElementById('compra-proveedor').value = '';
-    document.getElementById('compra-rut-prov').value = '';
-    document.getElementById('compra-categoria').value = 'Materiales Eléctricos';
-    document.getElementById('compra-detalle').value = '';
-    document.getElementById('compra-cantidad').value = '1';
-    document.getElementById('compra-neto').value = '';
-    document.getElementById('compra-iva').value = '0';
-    document.getElementById('compra-total').value = '0';
-    document.getElementById('compra-atrasada').checked = false;
-    document.getElementById('compra-obs').value = '';
-    document.getElementById('modal-compra-titulo').textContent = 'Nueva Compra / Factura';
-    document.getElementById('btn-guardar-modal-compra').textContent = 'Guardar Factura';
-  }
-
-  sincronizarNombreProyectoSeleccionado();
-  modal.classList.remove('hidden');
-  document.getElementById('compra-proyecto').focus();
-}
-
-function cerrarModalCompra() {
-  const modal = document.getElementById('modal-compra');
-  if (modal) modal.classList.add('hidden');
-  document.getElementById('sugerencias-proyecto')?.classList.add('hidden');
-  document.getElementById('sugerencias-proveedor')?.classList.add('hidden');
-}
-
-async function eliminarCompra(idCompra, numFactura = '') {
-  const etiqueta = numFactura ? `la factura N° ${numFactura}` : 'esta factura';
-  const confirmado = confirm(`¿Seguro que deseas eliminar ${etiqueta}? Esta acción no se puede deshacer.`);
-  if (!confirmado) return;
-
-  if (db && tablaSupabaseComprasDisponible === true && !String(idCompra).startsWith('local-') && !String(idCompra).startsWith('seed-') && !String(idCompra).startsWith('row-')) {
-    const { error } = await db
-      .from('compras_gastos')
-      .delete()
-      .eq('id', idCompra);
-
-    if (error) {
-      alert(`Error al eliminar factura: ${error.message}`);
+    if (!Array.isArray(dataCompras)) {
+      comprasRegistros = [];
+      compMostrarEstadoTabla(
+        `No se pudo leer la tabla de compras en Supabase${ultimoError ? ` (${ultimoError})` : ''}.`,
+        true
+      );
+      compRenderizar();
       return;
     }
-    await cargarCompras();
-    return;
-  }
 
-  comprasCache = comprasCache.filter((c) => String(c.id) !== String(idCompra));
-  guardarComprasLocal(comprasCache);
-  renderizarCompras();
+    comprasRegistros = dataCompras
+      .map(compNormalizarFila)
+      .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+
+    compRenderizar();
+  } catch (err) {
+    comprasRegistros = [];
+    compMostrarEstadoTabla(`Error al consultar Supabase: ${err?.message || String(err)}`, true);
+    compRenderizar();
+  }
 }
 
-function obtenerComprasFiltradas() {
-  const mesFiltro = (document.getElementById('filtro-compras-mes')?.value || '').trim();
-  const textoFiltro = (document.getElementById('filtro-compras-texto')?.value || '').trim().toLowerCase();
+function compObtenerFiltradas() {
+  const mesSel = (document.getElementById('filtro-compras-mes')?.value || '').trim();
+  const texto = (document.getElementById('filtro-compras-texto')?.value || '').trim().toLowerCase();
 
-  return comprasCache.filter((c) => {
-    const periodo = String(c.periodo_cierre || c.fecha_factura || '').slice(0, 7);
-    if (mesFiltro && periodo !== mesFiltro) return false;
-    if (!textoFiltro) return true;
-    return (
-      String(c.codigo_proyecto || '').toLowerCase().includes(textoFiltro) ||
-      String(c.numero_factura || '').toLowerCase().includes(textoFiltro) ||
-      String(c.proveedor_nombre || '').toLowerCase().includes(textoFiltro) ||
-      String(c.proveedor_rut || '').toLowerCase().includes(textoFiltro) ||
-      String(c.categoria || '').toLowerCase().includes(textoFiltro) ||
-      String(c.detalle_producto || '').toLowerCase().includes(textoFiltro)
-    );
+  return comprasRegistros.filter((c) => {
+    if (String(c.estado || '').toLowerCase() === 'anulado') return false;
+    if (mesSel && String(c.periodo || c.fecha.slice(0, 7)) !== mesSel) return false;
+    if (texto) {
+      const hay = [
+        c.codigo_proyecto,
+        c.nombre_proyecto,
+        c.numero_factura,
+        c.periodo,
+        c.fecha,
+        c.proveedor,
+        c.rut_proveedor,
+        c.categoria,
+        c.detalle,
+        c.observaciones
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(texto)) return false;
+    }
+    return true;
   });
 }
 
-function renderizarCompras() {
-  const lista = obtenerComprasFiltradas();
+function compRenderizarKPIs(filtradas) {
+  const mesSel = (document.getElementById('filtro-compras-mes')?.value || '').trim();
+  const cant = filtradas.length;
+  const sumaNeto = filtradas.reduce((acc, c) => acc + Number(c.neto || 0), 0);
+  const sumaTotal = filtradas.reduce((acc, c) => acc + Number(c.total || 0), 0);
+  const cantAtrasadas = filtradas.filter((c) => Boolean(c.atrasada)).length;
+
+  const setTxt = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
+
+  setTxt('kpi-compras-cant', String(cant));
+  setTxt('kpi-compras-periodo-lbl', mesSel ? `Período ${mesSel}` : 'Todos los meses');
+  setTxt('kpi-compras-neto', compFormatearCLP(sumaNeto));
+  setTxt('kpi-compras-total', compFormatearCLP(sumaTotal));
+  setTxt('kpi-compras-atrasadas', String(cantAtrasadas));
+}
+
+function compRenderizar() {
+  const filtradas = compObtenerFiltradas();
+  compRenderizarKPIs(filtradas);
+
   const tbody = document.getElementById('tabla-compras');
-  const mesFiltro = (document.getElementById('filtro-compras-mes')?.value || '').trim();
-
-  const totalNeto = lista.reduce((acc, c) => acc + Number(c.monto_neto || 0), 0);
-  const totalConIva = lista.reduce((acc, c) => acc + Number(c.monto_total || 0), 0);
-  const atrasadas = lista.filter((c) => Boolean(c.factura_atrasada)).length;
-
-  document.getElementById('kpi-compras-cant').textContent = String(lista.length);
-  document.getElementById('kpi-compras-periodo-lbl').textContent = mesFiltro ? `Cierre ${mesFiltro}` : 'Todos los meses';
-  document.getElementById('kpi-compras-neto').textContent = formatearCLPCompra(totalNeto);
-  document.getElementById('kpi-compras-total').textContent = formatearCLPCompra(totalConIva);
-  document.getElementById('kpi-compras-atrasadas').textContent = String(atrasadas);
-
   if (!tbody) return;
 
-  if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-gray-400">No hay facturas para el filtro seleccionado.</td></tr>';
+  if (!filtradas.length) {
+    const mesSel = (document.getElementById('filtro-compras-mes')?.value || '').trim();
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" class="py-8 text-center text-xs text-gray-400">
+          ${
+            comprasRegistros.length
+              ? `No hay facturas para ${mesSel ? `el período ${mesSel}` : 'el filtro actual'}. Cambia el selector de mes a "Todos los meses" o limpia la búsqueda.`
+              : 'No hay facturas registradas en Supabase todavía. Usa "+ Nueva Compra / Factura" para crear una.'
+          }
+        </td>
+      </tr>
+    `;
     return;
   }
 
-  tbody.innerHTML = lista.map((c) => {
-    const badgeAtrasada = c.factura_atrasada
-      ? '<span class="ml-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">ATRASADA</span>'
+  tbody.innerHTML = filtradas.map((c) => {
+    const badgeAtrasada = c.atrasada
+      ? '<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">Atrasada</span>'
       : '';
 
     return `
       <tr class="hover:bg-gray-900/60 align-top">
         <td class="py-3 pr-3 whitespace-nowrap">
-          <div class="font-mono font-bold text-icps-cyan">Fact. ${escaparHtml(c.numero_factura)} ${badgeAtrasada}</div>
-          <div class="font-mono text-[11px] text-gray-400 mt-0.5">Emisión: ${escaparHtml(formatearFechaCLCompra(c.fecha_factura))}</div>
+          <div class="font-mono font-bold text-white">
+            ${c.numero_factura ? `Fact. #${compEsc(c.numero_factura)}` : 'Sin N° Factura'}
+            ${badgeAtrasada}
+          </div>
+          <div class="font-mono text-[11px] text-gray-400 mt-0.5">${compEsc(compFormatearFecha(c.fecha))}</div>
         </td>
         <td class="py-3 px-3 whitespace-nowrap">
-          <div class="font-mono font-bold text-white">${escaparHtml(c.codigo_proyecto)}</div>
-          <div class="font-mono text-[11px] text-gray-400">Cierre: ${escaparHtml(c.periodo_cierre || '—')}</div>
+          <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            ${compEsc(c.codigo_proyecto)}
+          </span>
+          <div class="font-mono text-[10px] text-gray-400 mt-1">Cierre: ${compEsc(c.periodo)}</div>
+          ${c.nombre_proyecto ? `<div class="text-[10px] text-gray-400 max-w-[180px] truncate">${compEsc(c.nombre_proyecto)}</div>` : ''}
         </td>
         <td class="py-3 px-3">
-          <div class="font-bold text-white">${escaparHtml(c.proveedor_nombre)}</div>
-          ${c.proveedor_rut ? `<div class="font-mono text-[11px] text-gray-400">${escaparHtml(c.proveedor_rut)}</div>` : ''}
+          <div class="font-bold text-gray-100">${compEsc(c.proveedor || 'Sin proveedor')}</div>
+          ${c.rut_proveedor ? `<div class="font-mono text-[10px] text-gray-400">${compEsc(c.rut_proveedor)}</div>` : ''}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-gray-100">${escaparHtml(c.detalle_producto)} <span class="text-icps-cyan font-mono">(${escaparHtml(c.cantidad)} un.)</span></div>
-          <div class="text-[11px] text-gray-400">${escaparHtml(c.categoria || 'Materiales Eléctricos')}</div>
-          ${c.observaciones ? `<p class="text-[11px] text-gray-400 mt-0.5">${escaparHtml(c.observaciones)}</p>` : ''}
+          <div class="font-semibold text-amber-300 text-[11px]">${compEsc(c.categoria)}</div>
+          <div class="text-gray-200 mt-0.5">${compEsc(c.detalle || '—')}</div>
+          ${c.cantidad && c.cantidad !== 1 ? `<div class="font-mono text-[10px] text-gray-400 mt-0.5">Cant: ${compEsc(c.cantidad)}</div>` : ''}
+          ${c.observaciones ? `<div class="text-[10px] text-gray-400 mt-0.5">${compEsc(c.observaciones)}</div>` : ''}
         </td>
-        <td class="py-3 px-3 text-right font-mono text-gray-200 whitespace-nowrap">${formatearCLPCompra(c.monto_neto)}</td>
-        <td class="py-3 px-3 text-right font-mono font-bold text-amber-300 whitespace-nowrap">${formatearCLPCompra(c.monto_total)}</td>
-        <td class="py-3 pl-3 text-right whitespace-nowrap">
-          <button type="button" data-editar-compra-id="${escaparHtml(c.id)}"
-            class="btn-editar-compra px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 text-[11px] font-semibold">
+        <td class="py-3 px-3 text-right font-mono text-gray-300 whitespace-nowrap">
+          ${compFormatearCLP(c.neto)}
+        </td>
+        <td class="py-3 px-3 text-right font-mono font-extrabold text-amber-300 whitespace-nowrap">
+          ${compFormatearCLP(c.total)}
+        </td>
+        <td class="py-3 pl-3 text-right whitespace-nowrap space-x-1">
+          <button type="button" data-edit-compra="${compEsc(c.id)}"
+            class="btn-editar-compra px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-[11px] font-semibold text-gray-200 border border-gray-700">
             Modificar
           </button>
-          <button type="button" data-eliminar-compra-id="${escaparHtml(c.id)}" data-eliminar-compra-num="${escaparHtml(c.numero_factura || '')}"
-            class="btn-eliminar-compra ml-1.5 px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[11px] font-semibold">
+          <button type="button" data-del-compra="${compEsc(c.id)}"
+            class="btn-eliminar-compra px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-[11px] font-semibold text-red-300 border border-red-500/40">
             Eliminar
           </button>
         </td>
@@ -455,174 +324,427 @@ function renderizarCompras() {
     `;
   }).join('');
 
-  tbody.querySelectorAll('.btn-editar-compra').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.getAttribute('data-editar-compra-id');
-      const found = comprasCache.find((x) => String(x.id) === String(id));
-      if (found) abrirModalCompra(found);
-    });
-  });
-
-  tbody.querySelectorAll('.btn-eliminar-compra').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.getAttribute('data-eliminar-compra-id');
-      const num = btn.getAttribute('data-eliminar-compra-num') || '';
-      eliminarCompra(id, num);
-    });
-  });
+  compEnlazarFilas();
 }
 
-async function cargarCompras() {
-  if (db) {
-    const { data, error } = await db
-      .from('compras_gastos')
-      .select('*');
+function compActualizarNombreProyectoEnModal() {
+  const inputCod = document.getElementById('compra-proyecto');
+  const lblNom = document.getElementById('compra-proyecto-nombre');
+  if (!inputCod || !lblNom) return;
 
-    console.log('[Compras] Supabase data:', data, 'error:', error);
+  const cod = compNormalizarCodigo(inputCod.value);
+  if (!cod) {
+    lblNom.textContent = '';
+    return;
+  }
+  if (cod === 'GENERAL') {
+    lblNom.textContent = 'Gasto General / Sin Obra específica';
+    return;
+  }
+  const match = comprasProyectos.find((p) => compNormalizarCodigo(p.codigo_proyecto) === cod);
+  lblNom.textContent = match?.nombre_proyecto ? `Obra: ${match.nombre_proyecto}` : 'Código digitado manualmente';
+}
 
-    if (!error && Array.isArray(data)) {
-      tablaSupabaseComprasDisponible = true;
-      comprasCache = data.map(normalizarCompraFila);
-      guardarComprasLocal(comprasCache);
-      proveedoresCache = leerProveedoresLocal();
-      renderizarCompras();
-      return;
-    }
+function compMostrarSugerenciasProyecto() {
+  const input = document.getElementById('compra-proyecto');
+  const box = document.getElementById('sugerencias-proyecto');
+  if (!input || !box) return;
 
-    if (error) {
-      console.error('[Compras] Error consultando compras_gastos:', error.message, error);
-      tablaSupabaseComprasDisponible = false;
-    }
+  const q = String(input.value || '').trim().toLowerCase();
+  const coincidencias = comprasProyectos.filter((p) => {
+    if (!q) return true;
+    return (
+      String(p.codigo_proyecto || '').toLowerCase().includes(q) ||
+      String(p.nombre_proyecto || '').toLowerCase().includes(q)
+    );
+  }).slice(0, 8);
+
+  if (!coincidencias.length) {
+    box.classList.add('hidden');
+    return;
   }
 
-  comprasCache = leerComprasLocal().map(normalizarCompraFila);
-  proveedoresCache = leerProveedoresLocal();
-  renderizarCompras();
+  box.innerHTML = coincidencias.map((p) => {
+    const cod = compNormalizarCodigo(p.codigo_proyecto);
+    const nom = String(p.nombre_proyecto || '').trim();
+    return `
+      <button type="button" data-proy-cod="${compEsc(cod)}"
+        class="w-full text-left px-3 py-2 hover:bg-gray-800 flex items-center justify-between gap-2">
+        <span class="font-mono font-bold text-icps-cyan">${compEsc(cod)}</span>
+        <span class="text-gray-300 truncate">${compEsc(nom)}</span>
+      </button>
+    `;
+  }).join('');
+
+  box.querySelectorAll('button[data-proy-cod]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      input.value = btn.getAttribute('data-proy-cod') || '';
+      box.classList.add('hidden');
+      compActualizarNombreProyectoEnModal();
+    });
+  });
+
+  box.classList.remove('hidden');
 }
 
-document.getElementById('btn-cerrar-sesion')?.addEventListener('click', () => {
-  cerrarSesionUsuario();
-  window.location.href = 'index.html';
+function compMostrarSugerenciasProveedor() {
+  const input = document.getElementById('compra-proveedor');
+  const box = document.getElementById('sugerencias-proveedor');
+  if (!input || !box) return;
+
+  const q = String(input.value || '').trim().toLowerCase();
+  const mapa = new Map();
+
+  comprasProveedores.forEach((pr) => {
+    const nom = String(pr.razon_social || pr.nombre || pr.proveedor_nombre || '').trim();
+    if (nom) mapa.set(nom.toLowerCase(), { nombre: nom, rut: compLimpiarRut(pr.rut || '') });
+  });
+  comprasRegistros.forEach((c) => {
+    if (c.proveedor && !mapa.has(c.proveedor.toLowerCase())) {
+      mapa.set(c.proveedor.toLowerCase(), { nombre: c.proveedor, rut: c.rut_proveedor });
+    }
+  });
+
+  const lista = Array.from(mapa.values())
+    .filter((x) => !q || x.nombre.toLowerCase().includes(q) || x.rut.toLowerCase().includes(q))
+    .slice(0, 8);
+
+  if (!lista.length) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.innerHTML = lista.map((item) => `
+    <button type="button" data-prov-nom="${compEsc(item.nombre)}" data-prov-rut="${compEsc(item.rut)}"
+      class="w-full text-left px-3 py-2 hover:bg-gray-800 flex items-center justify-between gap-2">
+      <span class="font-semibold text-white truncate">${compEsc(item.nombre)}</span>
+      ${item.rut ? `<span class="font-mono text-[10px] text-gray-400 shrink-0">${compEsc(item.rut)}</span>` : ''}
+    </button>
+  `).join('');
+
+  box.querySelectorAll('button[data-prov-nom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      input.value = btn.getAttribute('data-prov-nom') || '';
+      const rutInput = document.getElementById('compra-rut-prov');
+      const rutSug = btn.getAttribute('data-prov-rut') || '';
+      if (rutInput && rutSug) rutInput.value = rutSug;
+      box.classList.add('hidden');
+    });
+  });
+
+  box.classList.remove('hidden');
+}
+
+function compCalcularDesdeNeto() {
+  const netoEl = document.getElementById('compra-neto');
+  const ivaEl = document.getElementById('compra-iva');
+  const totEl = document.getElementById('compra-total');
+  if (!netoEl || !ivaEl || !totEl) return;
+
+  const rawNeto = String(netoEl.value || '').trim();
+  if (rawNeto === '') {
+    ivaEl.value = '';
+    totEl.value = '';
+    return;
+  }
+  const neto = Math.max(0, Math.round(Number(rawNeto) || 0));
+  const iva = Math.round(neto * 0.19);
+  ivaEl.value = String(iva);
+  totEl.value = String(neto + iva);
+}
+
+function compCalcularDesdeTotal() {
+  const netoEl = document.getElementById('compra-neto');
+  const ivaEl = document.getElementById('compra-iva');
+  const totEl = document.getElementById('compra-total');
+  if (!netoEl || !ivaEl || !totEl) return;
+
+  const rawTot = String(totEl.value || '').trim();
+  if (rawTot === '') return;
+  const total = Math.max(0, Math.round(Number(rawTot) || 0));
+  const neto = Math.round(total / 1.19);
+  const iva = Math.max(0, total - neto);
+  netoEl.value = String(neto);
+  ivaEl.value = String(iva);
+}
+
+function compAbrirModal(compra = null) {
+  compMostrarErrorModal('');
+  document.getElementById('sugerencias-proyecto')?.classList.add('hidden');
+  document.getElementById('sugerencias-proveedor')?.classList.add('hidden');
+
+  const modal = document.getElementById('modal-compra');
+  const titulo = document.getElementById('modal-compra-titulo');
+  if (!modal) return;
+
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v ?? '';
+  };
+  const setChk = (id, b) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(b);
+  };
+
+  if (compra) {
+    compraEditandoId = compra.id;
+    if (titulo) titulo.textContent = `Modificar Factura ${compra.numero_factura ? `#${compra.numero_factura}` : ''}`;
+    setVal('compra-id', compra.id);
+    setVal('compra-proyecto', compra.codigo_proyecto);
+    setVal('compra-numero', compra.numero_factura);
+    setVal('compra-periodo', compra.periodo || compPeriodoActual());
+    setVal('compra-fecha', compra.fecha || compHoyISO());
+    setVal('compra-proveedor', compra.proveedor);
+    setVal('compra-rut-prov', compra.rut_proveedor);
+    setVal('compra-categoria', compra.categoria || 'Materiales Eléctricos');
+    setVal('compra-detalle', compra.detalle);
+    setVal('compra-cantidad', compra.cantidad || 1);
+    setVal('compra-neto', compra.neto);
+    setVal('compra-iva', compra.iva);
+    setVal('compra-total', compra.total);
+    setChk('compra-atrasada', compra.atrasada);
+    setVal('compra-obs', compra.observaciones);
+  } else {
+    compraEditandoId = null;
+    if (titulo) titulo.textContent = 'Nueva Compra / Factura';
+    const filtroMes = (document.getElementById('filtro-compras-mes')?.value || '').trim();
+    setVal('compra-id', '');
+    setVal('compra-proyecto', '');
+    setVal('compra-numero', '');
+    setVal('compra-periodo', filtroMes || compPeriodoActual());
+    setVal('compra-fecha', compHoyISO());
+    setVal('compra-proveedor', '');
+    setVal('compra-rut-prov', '');
+    setVal('compra-categoria', 'Materiales Eléctricos');
+    setVal('compra-detalle', '');
+    setVal('compra-cantidad', '1');
+    setVal('compra-neto', '');
+    setVal('compra-iva', '');
+    setVal('compra-total', '');
+    setChk('compra-atrasada', false);
+    setVal('compra-obs', '');
+  }
+
+  compActualizarNombreProyectoEnModal();
+  modal.classList.remove('hidden');
+  document.getElementById('compra-proyecto')?.focus();
+}
+
+function compCerrarModal() {
+  document.getElementById('modal-compra')?.classList.add('hidden');
+  document.getElementById('sugerencias-proyecto')?.classList.add('hidden');
+  document.getElementById('sugerencias-proveedor')?.classList.add('hidden');
+  compraEditandoId = null;
+  compMostrarErrorModal('');
+}
+
+async function compGuardarProveedorSiNoExiste(nombre, rut) {
+  if (!db || !nombre) return;
+  const existe = comprasProveedores.some(
+    (p) => String(p.razon_social || p.nombre || p.proveedor_nombre || '').trim().toLowerCase() === nombre.toLowerCase()
+  );
+  if (existe) return;
+
+  try {
+    const res = await db.from(TABLA_PROVEEDORES).insert({
+      razon_social: nombre,
+      rut: rut || null
+    }).select().single();
+    if (!res.error && res.data) {
+      comprasProveedores.push(res.data);
+    }
+  } catch (_) {}
+}
+
+document.getElementById('form-modal-compra')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  compMostrarErrorModal('');
+
+  if (!db) {
+    compMostrarErrorModal('No hay conexión inicializada con Supabase.');
+    return;
+  }
+
+  const codigo_proyecto = compNormalizarCodigo(document.getElementById('compra-proyecto')?.value || '');
+  const numero_factura = (document.getElementById('compra-numero')?.value || '').trim();
+  const periodo = (document.getElementById('compra-periodo')?.value || compPeriodoActual()).trim();
+  const fecha = (document.getElementById('compra-fecha')?.value || compHoyISO()).trim();
+  const proveedor = (document.getElementById('compra-proveedor')?.value || '').trim();
+  const rut_proveedor = compLimpiarRut(document.getElementById('compra-rut-prov')?.value || '');
+  const categoria = (document.getElementById('compra-categoria')?.value || 'Materiales Eléctricos').trim();
+  const detalle = (document.getElementById('compra-detalle')?.value || '').trim();
+  const cantidad = Number(document.getElementById('compra-cantidad')?.value || 1);
+
+  const rawNeto = String(document.getElementById('compra-neto')?.value || '').trim();
+  const rawIva = String(document.getElementById('compra-iva')?.value || '').trim();
+  const rawTotal = String(document.getElementById('compra-total')?.value || '').trim();
+
+  let neto = rawNeto !== '' ? Math.max(0, Math.round(Number(rawNeto) || 0)) : NaN;
+  let total = rawTotal !== '' ? Math.max(0, Math.round(Number(rawTotal) || 0)) : NaN;
+  let iva = rawIva !== '' ? Math.max(0, Math.round(Number(rawIva) || 0)) : NaN;
+
+  if (!Number.isFinite(neto) && Number.isFinite(total)) {
+    neto = Math.round(total / 1.19);
+  }
+  if (!Number.isFinite(neto)) neto = 0;
+  if (!Number.isFinite(iva)) iva = Math.round(neto * 0.19);
+  if (!Number.isFinite(total)) total = Math.round(neto + iva);
+
+  const atrasada = Boolean(document.getElementById('compra-atrasada')?.checked);
+  const observaciones = (document.getElementById('compra-obs')?.value || '').trim();
+
+  if (!codigo_proyecto) {
+    compMostrarErrorModal('Ingresa o selecciona un Código de Proyecto.');
+    return;
+  }
+  if (!numero_factura) {
+    compMostrarErrorModal('Ingresa el N° de Factura.');
+    return;
+  }
+  if (!proveedor) {
+    compMostrarErrorModal('Ingresa el nombre del proveedor.');
+    return;
+  }
+  if (!detalle) {
+    compMostrarErrorModal('Ingresa el producto o ítem comprado.');
+    return;
+  }
+  if (!Number.isFinite(cantidad) || cantidad <= 0) {
+    compMostrarErrorModal('Ingresa una cantidad válida mayor a 0.');
+    return;
+  }
+  if (neto <= 0 && total <= 0) {
+    compMostrarErrorModal('Ingresa el Monto Neto ($) o Total Factura ($).');
+    return;
+  }
+
+  const proyObj = comprasProyectos.find((p) => compNormalizarCodigo(p.codigo_proyecto) === codigo_proyecto);
+  const sesion = typeof obtenerSesionUsuario === 'function' ? obtenerSesionUsuario() : null;
+
+  const payload = {
+    codigo_proyecto,
+    nombre_proyecto: proyObj?.nombre_proyecto || (codigo_proyecto === 'GENERAL' ? 'Gasto General' : codigo_proyecto),
+    numero_factura,
+    numero_documento: numero_factura,
+    periodo,
+    mes_cierre: periodo,
+    fecha,
+    fecha_factura: fecha,
+    proveedor_nombre: proveedor,
+    proveedor,
+    proveedor_rut: rut_proveedor || null,
+    rut_proveedor: rut_proveedor || null,
+    categoria,
+    producto_detalle: detalle,
+    detalle,
+    glosa: detalle,
+    cantidad,
+    monto_neto: neto,
+    neto,
+    monto_iva: iva,
+    iva,
+    monto_total: total,
+    total,
+    monto: total,
+    factura_atrasada: atrasada,
+    atrasada,
+    observaciones: observaciones || null,
+    estado: 'Imputado',
+    creado_por: sesion?.nombre_completo || sesion?.rut || 'Escritorio'
+  };
+
+  const btnGuardar = document.getElementById('btn-guardar-modal-compra');
+  if (btnGuardar) {
+    btnGuardar.disabled = true;
+    btnGuardar.textContent = 'Guardando...';
+  }
+
+  const res = compraEditandoId
+    ? await db.from(TABLA_COMPRAS_PRINCIPAL).update(payload).eq('id', compraEditandoId).select().single()
+    : await db.from(TABLA_COMPRAS_PRINCIPAL).insert(payload).select().single();
+
+  if (btnGuardar) {
+    btnGuardar.disabled = false;
+    btnGuardar.textContent = 'Guardar Factura';
+  }
+
+  if (res.error) {
+    compMostrarErrorModal(`Error al guardar en Supabase (${TABLA_COMPRAS_PRINCIPAL}): ${res.error.message}`);
+    return;
+  }
+
+  await compGuardarProveedorSiNoExiste(proveedor, rut_proveedor);
+
+  const selMes = document.getElementById('filtro-compras-mes');
+  if (selMes && selMes.value && selMes.value !== periodo) {
+    selMes.value = periodo;
+  }
+
+  compCerrarModal();
+  await compCargarDatos();
 });
 
-document.getElementById('btn-abrir-modal-compra')?.addEventListener('click', () => abrirModalCompra(null));
-document.getElementById('btn-cerrar-modal-compra')?.addEventListener('click', cerrarModalCompra);
-document.getElementById('btn-cancelar-modal-compra')?.addEventListener('click', cerrarModalCompra);
-document.getElementById('filtro-compras-mes')?.addEventListener('change', renderizarCompras);
-document.getElementById('filtro-compras-texto')?.addEventListener('input', renderizarCompras);
-document.getElementById('compra-neto')?.addEventListener('input', recalcularMontosDesdeNeto);
+function compEnlazarFilas() {
+  document.querySelectorAll('.btn-editar-compra').forEach((btn) => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-edit-compra');
+      const item = comprasRegistros.find((x) => String(x.id) === String(id));
+      if (item) compAbrirModal(item);
+    });
+  });
+
+  document.querySelectorAll('.btn-eliminar-compra').forEach((btn) => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-del-compra');
+      const item = comprasRegistros.find((x) => String(x.id) === String(id));
+      const label = item?.numero_factura ? `la factura #${item.numero_factura}` : 'este registro';
+      if (!confirm(`¿Eliminar ${label} de ${item?.proveedor || 'compras'}?`)) return;
+
+      const { error } = await db.from(TABLA_COMPRAS_PRINCIPAL).delete().eq('id', id);
+      if (error) {
+        alert(`Error al eliminar en Supabase: ${error.message}`);
+        return;
+      }
+      await compCargarDatos();
+    });
+  });
+}
+
+document.getElementById('btn-abrir-modal-compra')?.addEventListener('click', () => compAbrirModal(null));
+document.getElementById('btn-cerrar-modal-compra')?.addEventListener('click', compCerrarModal);
+document.getElementById('btn-cancelar-modal-compra')?.addEventListener('click', compCerrarModal);
 
 document.getElementById('compra-proyecto')?.addEventListener('input', () => {
-  sincronizarNombreProyectoSeleccionado();
-  renderizarSugerenciasProyecto();
+  compActualizarNombreProyectoEnModal();
+  compMostrarSugerenciasProyecto();
 });
-document.getElementById('compra-proyecto')?.addEventListener('focus', renderizarSugerenciasProyecto);
+document.getElementById('compra-proyecto')?.addEventListener('focus', compMostrarSugerenciasProyecto);
 
-document.getElementById('compra-proveedor')?.addEventListener('input', renderizarSugerenciasProveedor);
-document.getElementById('compra-proveedor')?.addEventListener('focus', renderizarSugerenciasProveedor);
-document.getElementById('compra-rut-prov')?.addEventListener('input', renderizarSugerenciasProveedor);
+document.getElementById('compra-proveedor')?.addEventListener('input', compMostrarSugerenciasProveedor);
+document.getElementById('compra-proveedor')?.addEventListener('focus', compMostrarSugerenciasProveedor);
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#compra-proyecto') && !e.target.closest('#sugerencias-proyecto')) {
     document.getElementById('sugerencias-proyecto')?.classList.add('hidden');
   }
-  if (!e.target.closest('#compra-proveedor') && !e.target.closest('#compra-rut-prov') && !e.target.closest('#sugerencias-proveedor')) {
+  if (!e.target.closest('#compra-proveedor') && !e.target.closest('#sugerencias-proveedor')) {
     document.getElementById('sugerencias-proveedor')?.classList.add('hidden');
   }
 });
 
-document.getElementById('form-modal-compra')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById('modal-compra-error');
-  const btn = document.getElementById('btn-guardar-modal-compra');
-  errEl.classList.add('hidden');
+document.getElementById('compra-neto')?.addEventListener('input', compCalcularDesdeNeto);
+document.getElementById('compra-total')?.addEventListener('input', compCalcularDesdeTotal);
 
-  const idEdicion = document.getElementById('compra-id').value.trim();
-  const codigoProyecto = document.getElementById('compra-proyecto').value.trim().toUpperCase();
-  const numeroFactura = document.getElementById('compra-numero').value.trim();
-  const periodoCierre = document.getElementById('compra-periodo').value.trim();
-  const fechaFactura = document.getElementById('compra-fecha').value;
-  const proveedorNombre = document.getElementById('compra-proveedor').value.trim();
-  const proveedorRut = document.getElementById('compra-rut-prov').value.trim().toUpperCase() || null;
-  const categoria = document.getElementById('compra-categoria').value;
-  const detalleProducto = document.getElementById('compra-detalle').value.trim();
-  const cantidad = Number(document.getElementById('compra-cantidad').value);
-  const montoNeto = Math.round(Number(document.getElementById('compra-neto').value));
-  const ivaInput = document.getElementById('compra-iva').value.trim();
-  const totalInput = document.getElementById('compra-total').value.trim();
-  const iva = ivaInput !== '' ? Math.round(Number(ivaInput)) : Math.round(montoNeto * 0.19);
-  const montoTotal = totalInput !== '' ? Math.round(Number(totalInput)) : montoNeto + iva;
-  const facturaAtrasada = document.getElementById('compra-atrasada').checked;
-  const observaciones = document.getElementById('compra-obs').value.trim() || null;
+document.getElementById('filtro-compras-mes')?.addEventListener('change', compRenderizar);
+document.getElementById('filtro-compras-texto')?.addEventListener('input', compRenderizar);
 
-  if (!codigoProyecto || !numeroFactura || !periodoCierre || !fechaFactura || !proveedorNombre || !detalleProducto) {
-    errEl.textContent = 'Completa proyecto, N° factura, mes de cierre, fecha, proveedor y producto/detalle.';
-    errEl.classList.remove('hidden');
-    return;
-  }
-
-  if (!Number.isFinite(cantidad) || cantidad <= 0 || !Number.isFinite(montoNeto) || montoNeto < 0) {
-    errEl.textContent = 'Verifica la cantidad y el monto neto de la factura.';
-    errEl.classList.remove('hidden');
-    return;
-  }
-
-  const payload = {
-    codigo_proyecto: codigoProyecto,
-    numero_factura: numeroFactura,
-    fecha_factura: fechaFactura,
-    periodo_cierre: periodoCierre,
-    proveedor_nombre: proveedorNombre,
-    proveedor_rut: proveedorRut,
-    categoria,
-    detalle_producto: detalleProducto,
-    cantidad,
-    monto_neto: montoNeto,
-    iva: Number.isFinite(iva) && iva >= 0 ? iva : Math.round(montoNeto * 0.19),
-    monto_total: Number.isFinite(montoTotal) && montoTotal >= 0 ? montoTotal : montoNeto + (Number.isFinite(iva) ? iva : Math.round(montoNeto * 0.19)),
-    factura_atrasada: facturaAtrasada,
-    observaciones
-  };
-
-  await registrarProveedor(proveedorNombre, proveedorRut);
-
-  if (db && tablaSupabaseComprasDisponible === true && !idEdicion.startsWith('local-') && !idEdicion.startsWith('seed-') && !idEdicion.startsWith('row-')) {
-    btn.disabled = true;
-    btn.textContent = 'Guardando...';
-
-    const res = idEdicion
-      ? await db.from('compras_gastos').update(payload).eq('id', idEdicion).select().single()
-      : await db.from('compras_gastos').insert(payload).select().single();
-
-    btn.disabled = false;
-    btn.textContent = idEdicion ? 'Guardar Cambios' : 'Guardar Factura';
-
-    if (res.error) {
-      errEl.textContent = `Error al guardar: ${res.error.message}`;
-      errEl.classList.remove('hidden');
-      return;
-    }
-
-    cerrarModalCompra();
-    await cargarCompras();
-    return;
-  }
-
-  if (idEdicion) {
-    comprasCache = comprasCache.map((c) => (String(c.id) === String(idEdicion) ? { ...c, ...payload } : c));
-  } else {
-    comprasCache.unshift({ id: `local-${Date.now()}`, ...payload });
-  }
-  guardarComprasLocal(comprasCache);
-  cerrarModalCompra();
-  renderizarCompras();
+document.getElementById('btn-cerrar-sesion')?.addEventListener('click', () => {
+  if (typeof cerrarSesionUsuario === 'function') cerrarSesionUsuario();
+  window.location.replace('index.html');
 });
 
-const sesionActiva = typeof obtenerSesionUsuario === 'function' ? obtenerSesionUsuario() : null;
-if (!sesionActiva || !sesionActiva.rut || sesionActiva.acceso_escritorio === false || !tienePermisoEscritorio('compras')) {
-  document.getElementById('bloque-sin-permiso')?.classList.remove('hidden');
-} else {
-  document.getElementById('bloque-compras')?.classList.remove('hidden');
-  cargarProyectosActivos();
-  cargarCompras();
-}
+compCargarDatos();

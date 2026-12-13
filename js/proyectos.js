@@ -1,23 +1,11 @@
 iniciarRelojChile('live-clock');
 aplicarEncabezadoUsuario('header-user-name');
 
-const STORAGE_RENDICIONES_CAJA_KEY = 'icps_rendiciones_caja_chica_v1';
-const STORAGE_BITACORAS_PROY_CLAVES = [
-  'icps_terreno_bitacora_v1',
-  'icps_bitacora_v1',
-  'icps_bitacoras_v1'
-];
 const TABLAS_COMPRAS_CANDIDATAS = [
   'compras_gastos',
   'facturas_compras',
   'ordenes_compra',
   'gastos_proyecto'
-];
-const CLAVES_COMPRAS_LOCAL_CANDIDATAS = [
-  'icps_compras_gastos_v1',
-  'icps_compras_v1',
-  'icps_facturas_v1',
-  'compras_icps_v1'
 ];
 
 let todosLosProyectos = [];
@@ -114,29 +102,8 @@ function extraerMontoBitacora(b) {
   return extraerMontoRegistro(b);
 }
 
-function leerArregloLocal(claves) {
-  for (const clave of claves) {
-    try {
-      const raw = localStorage.getItem(clave);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-      if (parsed && typeof parsed === 'object') {
-        for (const v of Object.values(parsed)) {
-          if (Array.isArray(v)) return v;
-        }
-      }
-    } catch (_) {}
-  }
-  return [];
-}
-
-function leerRendicionesCajaLocalRespaldo() {
-  return leerArregloLocal([STORAGE_RENDICIONES_CAJA_KEY]);
-}
-
 async function obtenerComprasFuente() {
-  if (!db) return leerArregloLocal(CLAVES_COMPRAS_LOCAL_CANDIDATAS);
+  if (!db) return [];
   for (const tabla of TABLAS_COMPRAS_CANDIDATAS) {
     try {
       const res = await db.from(tabla).select('*');
@@ -145,7 +112,18 @@ async function obtenerComprasFuente() {
       }
     } catch (_) {}
   }
-  return leerArregloLocal(CLAVES_COMPRAS_LOCAL_CANDIDATAS);
+  return [];
+}
+
+async function obtenerCajaChicaFuente() {
+  if (!db) return [];
+  try {
+    const res = await db.from('rendiciones_caja_chica').select('*');
+    if (!res.error && Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch (_) {}
+  return [];
 }
 
 async function obtenerCombustibleFuente() {
@@ -160,15 +138,14 @@ async function obtenerCombustibleFuente() {
 }
 
 async function obtenerBitacorasFuente() {
-  if (db) {
-    try {
-      const res = await db.from('bitacoras').select('*');
-      if (!res.error && Array.isArray(res.data)) {
-        return res.data;
-      }
-    } catch (_) {}
-  }
-  return leerArregloLocal(STORAGE_BITACORAS_PROY_CLAVES);
+  if (!db) return [];
+  try {
+    const res = await db.from('bitacoras').select('*');
+    if (!res.error && Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch (_) {}
+  return [];
 }
 
 function mostrarErrorLogin(msg) {
@@ -359,14 +336,7 @@ async function cargarProyectosYSaldos() {
     });
 
     cajaChicaPorProyecto = {};
-    let rendicionesFuente = leerRendicionesCajaLocalRespaldo();
-    try {
-      const resCaja = await db.from('rendiciones_caja_chica').select('*');
-      if (!resCaja.error && Array.isArray(resCaja.data) && resCaja.data.length > 0) {
-        rendicionesFuente = resCaja.data;
-      }
-    } catch (_) {}
-
+    const rendicionesFuente = await obtenerCajaChicaFuente();
     rendicionesFuente.forEach((r) => {
       const cod = normalizarCodigoProyecto(r.codigo_proyecto ?? r.proyecto_codigo ?? r.codigo ?? r.obra);
       if (!cod || cod === 'MULTI') return;
@@ -528,7 +498,6 @@ function renderizarVistaGerencial(filtrados, proyeccionTotal, imputadoTotal, sal
             </div>
           </div>
 
-          <!-- Gráfico comparativo visual Proyectado vs Imputado -->
           <div class="mt-3 space-y-2">
             <div>
               <div class="flex justify-between text-[10px] text-gray-400 mb-1">
@@ -590,7 +559,6 @@ function renderizarVistaGerencial(filtrados, proyeccionTotal, imputadoTotal, sal
         </div>
       </div>
 
-      <!-- Gráfico de composición del gasto imputado -->
       <div class="rounded-xl bg-gray-950/75 border border-gray-800/90 p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="font-bold text-gray-200">Composición del Gasto Imputado</span>
@@ -824,6 +792,14 @@ formModalProy?.addEventListener('submit', async (e) => {
   const errEl = document.getElementById('modal-error');
   const btn = document.getElementById('btn-guardar-modal-proyecto') || e.currentTarget.querySelector('button[type="submit"]');
   errEl?.classList.add('hidden');
+
+  if (!db) {
+    if (errEl) {
+      errEl.textContent = 'No hay conexión con Supabase para guardar la obra.';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
 
   const idEdicion = (document.getElementById('modal-proy-id')?.value || '').trim();
   const codigo = (document.getElementById('modal-codigo')?.value || document.getElementById('obra-codigo')?.value || '').trim().toUpperCase();
