@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1120" />
+  <title>ICPS SpA | Cierres Mensuales - DPS Software</title>
+  <link rel="icon" type="image/x-icon" href="icono-icps.ico" />
+  <link rel="icon" type="image/png" href="icono-icps.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            icps: {
+              cyan: '#00A8B5',
+              green: '#1DB936',
+              dark: '#0B1120',
+              card: '#111827'
+            },
+            dps: {
+              red: '#DC2626'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0B1120;
+      color: #F3F4F6;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .panel-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid #1F2937;
+    }
+    input, select, textarea {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <header class="sticky top-0 z-30 bg-icps-dark/95 backdrop-blur border-b border-gray-800 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="index.html" class="bg-white/95 rounded-lg px-2.5 py-1 shrink-0">
+          <img src="icps-spa.png" alt="Logo I.C.P.S. SpA" class="h-9 w-auto object-contain" />
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-icps-cyan/15 text-icps-cyan border border-icps-cyan/30 font-semibold">
+              CIERRES MENSUALES Y DEVENGOS ICPS SPA
+            </span>
+            <span class="text-xs text-gray-400 hidden sm:inline">RUT 77.274.394-7</span>
+          </div>
+          <p id="header-user-name" class="text-xs text-gray-300 font-medium truncate mt-0.5">ICPS SpA · RUT 77.274.394-7</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button type="button" id="btn-cerrar-sesion"
+          class="hidden px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">
+          Salir
+        </button>
+        <span id="live-clock" class="font-mono text-xs font-semibold text-icps-cyan bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-lg">
+          --/--/---- --:--:--
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="desktop-nav" class="hidden bg-gray-950/90 border-b border-gray-800 px-6 overflow-x-auto">
+    <div id="desktop-nav-links" class="max-w-7xl mx-auto flex items-center gap-1 py-2 text-xs font-semibold"></div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto w-full px-6 py-6 space-y-6 flex-1">
+
+    <div id="bloque-sin-permiso" class="hidden panel-card rounded-2xl p-6 max-w-xl mx-auto text-center space-y-3">
+      <h1 class="text-lg font-black text-white">Acceso Restringido</h1>
+      <p class="text-xs text-gray-400">Tu sesión actual no tiene permiso para gestionar Cierres Mensuales.</p>
+      <a href="index.html" class="inline-block px-4 py-2.5 rounded-xl text-xs font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green">
+        Volver a Panel y Obras
+      </a>
+    </div>
+
+    <section id="bloque-cierres" class="hidden space-y-6">
+
+      <!-- Cabecera y Selector de Período -->
+      <div class="panel-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-icps-cyan/15 text-icps-cyan">
+            Corte Día 10 · Arrastre de Caja Chica · Horas Hombre Imponibles
+          </span>
+          <h1 class="text-2xl font-black text-white mt-2">Cierre Mensual</h1>
+          <p class="text-sm text-gray-400 mt-1">
+            Cierra el mes sin esperar cajas chicas pendientes: el saldo/información sin término se devenga al día <strong>01</strong> del mes siguiente y cada boleta mantiene su fecha real.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-end gap-3 shrink-0">
+          <div>
+            <label class="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Período a Cerrar</label>
+            <input id="cierre-periodo" type="month" value="2026-12"
+              class="px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-sm focus:outline-none focus:border-icps-cyan" />
+          </div>
+          <button type="button" id="btn-ejecutar-cierre"
+            class="inline-flex items-center justify-center px-5 py-3 rounded-xl text-sm font-bold text-icps-dark bg-gradient-to-r from-icps-cyan to-icps-green hover:opacity-95 transition">
+            Cerrar Mes y Devengar Pendientes
+          </button>
+        </div>
+      </div>
+
+      <!-- Aviso Regla Día 10, Bloqueo Bitácoras e Imponibles -->
+      <div id="cierre-aviso-dia10" class="panel-card rounded-2xl p-4 border border-icps-cyan/30 bg-icps-cyan/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+        <div>
+          <span id="cierre-badge-plazo" class="font-bold text-icps-cyan uppercase">Ventana Día 10</span>
+          <p id="cierre-texto-plazo" class="text-gray-300 mt-0.5">
+            Plazo hasta el día 10 del mes siguiente para incorporar sueldos imponibles definitivos (sin descontar AFP ni Fonasa) y prorratear Horas Hombre por proyecto.
+          </p>
+        </div>
+        <span id="cierre-estado-periodo" class="px-3 py-1 rounded-full font-bold text-[11px] bg-gray-800 text-gray-300 border border-gray-700 shrink-0 self-start sm:self-center">
+          Período Abierto
+        </span>
+      </div>
+
+      <!-- KPIs del Período Seleccionado -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Rendiciones del Período</p>
+          <p id="kpi-cierre-rendido" class="text-2xl font-black text-amber-300 font-mono mt-1">$0</p>
+          <p id="kpi-cierre-rend-cant" class="text-xs text-gray-400 mt-0.5">0 documentos imputados</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Cajas Sin Término en Mes</p>
+          <p id="kpi-cierre-cajas-abiertas" class="text-2xl font-black text-white font-mono mt-1">0</p>
+          <p class="text-xs text-icps-cyan mt-0.5">Pasan devengadas al día 01 sgte.</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Monto a Devengar al Día 01</p>
+          <p id="kpi-cierre-devengar" class="text-2xl font-black text-icps-green font-mono mt-1">$0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Saldo no saldado de cajas abiertas</p>
+        </div>
+        <div class="panel-card rounded-2xl p-4">
+          <p class="text-[11px] uppercase font-semibold text-gray-400">Combustible en Caja (Sin Doble Conteo)</p>
+          <p id="kpi-cierre-comb" class="text-2xl font-black text-icps-cyan font-mono mt-1">$0</p>
+          <p class="text-xs text-gray-400 mt-0.5">Ya imputado en rendición</p>
+        </div>
+      </div>
+
+      <!-- Cajas Chicas Afectadas por el Cierre -->
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Cajas Chicas del Período y Traspaso Devengado (Día 01)</h2>
+          <p class="text-xs text-gray-400">
+            Si una caja no ha tenido <strong>Término de Caja</strong>, al cerrar el mes se traslada su saldo pendiente al día <strong>01</strong> del mes siguiente para que pueda completarse o liquidarse sin frenar el cierre.
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">Responsable</th>
+                <th class="py-2.5 px-3">Período</th>
+                <th class="py-2.5 px-3 text-right">Fondo</th>
+                <th class="py-2.5 px-3 text-right">Rendido</th>
+                <th class="py-2.5 px-3 text-right">Saldo / Diferencia</th>
+                <th class="py-2.5 px-3 text-center">Estado Caja</th>
+                <th class="py-2.5 pl-3 text-right">Acción al Cerrar</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-cierre-cajas" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-gray-400">Cargando cajas del período...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Historial de Cierres Mensuales -->
+      <div class="panel-card rounded-2xl p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Historial de Cierres Mensuales</h2>
+          <p class="text-xs text-gray-400">Registro de períodos cerrados, fecha de corte y montos devengados al mes siguiente</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400 uppercase text-[11px]">
+                <th class="py-2.5 pr-3">Período</th>
+                <th class="py-2.5 px-3">Fecha Cierre</th>
+                <th class="py-2.5 px-3 text-right">Rendido Mes</th>
+                <th class="py-2.5 px-3 text-right">Devengado Día 01</th>
+                <th class="py-2.5 px-3 text-center">Cajas Pasadas</th>
+                <th class="py-2.5 pl-3">Detalle / Observación</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-historial-cierres" class="divide-y divide-gray-800/80">
+              <tr>
+                <td colspan="6" class="py-6 text-center text-gray-400">Sin cierres registrados todavía.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer class="px-6 py-4 border-t border-gray-800/80 bg-gray-950/60">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
+      <span>ICPS SpA · Sistema de Escritorio</span>
+      <div class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-white/95 border border-dps-red/30">
+        <img src="dps-software.png" alt="DPS Software - Integrando Soluciones" class="h-7 w-auto object-contain" />
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/nav-escritorio.js"></script>
+  <script src="js/cierres.js"></script>
+</body>
+</html>
