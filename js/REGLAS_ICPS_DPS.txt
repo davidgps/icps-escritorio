@@ -1,0 +1,60 @@
+================================================================================
+REGLAS OBLIGATORIAS DE DESARROLLO - SISTEMA ICPS SpA (RUT 77.274.394-7)
+Desarrollado por: DPS Software - Integrando Soluciones
+================================================================================
+
+1. ESTRUCTURA Y NAVEGACIÓN (CERO SALTOS DE PÁGINA)
+   - Todo módulo de ESCRITORIO debe cargar primero:
+       <script src="js/config.js"></script>
+       <script src="js/nav-escritorio.js"></script>
+   - Todo módulo MÓVIL debe cargar primero:
+       <script src="js/config.js"></script>
+       <script src="js/nav-movil.js"></script>
+   - Nunca duplicar encabezados, menús ni lógica de sesión dentro de los HTML
+     individuales; todo se renderiza desde nav-escritorio.js o nav-movil.js.
+   - En móvil, cada botón del menú principal tiene su propio archivo HTML
+     independiente:
+       * movil.html              -> Portada con logos, Login RUT+PIN y 3 botones
+       * movil-bitacora.html     -> Bitácora, cuadrilla y georreferencia GPS
+       * movil-combustible.html  -> Cargas de combustible y servicentros
+       * movil-caja-chica.html   -> Fondos a rendir, boletas y vales
+
+2. IDENTIDAD VISUAL Y LOGOS
+   - Tema oscuro obligatorio: fondo #0B1120, tarjetas #111827, bordes #1F2937.
+   - Colores de marca ICPS SpA: Cian #00A8B5 y Verde #1DB936.
+   - Cabecera: Logo ICPS-SPA.png (sobre contenedor claro redondeado) + datos
+     del usuario activo + reloj en hora chilena.
+   - Pie de página: Sello oficial "DPS Software - Integrando Soluciones"
+     (dps-software.png) sin nombres personales.
+
+3. REGLA DE RUT CHILENO Y BÚSQUEDA PREDICTIVA EN VIVO
+   - Todo RUT debe formatearse automáticamente como XX.XXX.XXX-K (con puntos,
+     guión y dígito verificador en mayúscula) y validarse con Módulo 11.
+   - Todo ingreso de RUT debe estar vinculado a su Nombre (trabajador,
+     proveedor o servicentro).
+   - Al tipear en cualquier campo de RUT o Nombre, se debe desplegar al instante
+     un filtro predictivo que se va acotando letra por letra / dígito por dígito
+     mostrando "RUT + Nombre" para selección directa.
+
+4. REGLA DE PATENTES CHILENAS (CÓDIGO ÚNICO)
+   - Toda patente debe limpiarse de espacios/guiones, forzarse a MAYÚSCULAS y
+     validarse estrictamente a 6 caracteres alfanuméricos (ej: HKPL41, LFDX19).
+   - Se utiliza como código identificador de vehículo en flota, bitácoras y
+     cargas de combustible (permitiendo buscar de flota o ingresar externa).
+
+5. HORA Y FECHA CHILENA (America/Santiago)
+   - Todo reloj, marca de asistencia, punto GPS, boleta o carga de combustible
+     debe calcularse en zona horaria America/Santiago (nunca UTC crudo).
+   - Visualización al usuario: DD-MM-YYYY HH:MM:SS.
+   - Almacenamiento en Supabase: YYYY-MM-DD y HH:MM.
+
+6. BASE DE DATOS SUPABASE (icps-flota-dps)
+   - No inventar columnas ni tablas. Usar exclusivamente:
+     * proyectos, trabajadores, vehiculos, bitacoras, cargas_combustible,
+       servicentros_combustible, caja_chica, rendiciones_caja_chica,
+       compras_gastos.
+   - Respetar permisos separados entre Escritorio (acceso_escritorio) y Móvil
+     (acceso_movil + movil_bitacora, movil_ruta, movil_combustible,
+     movil_caja_chica).
+   - Exportaciones administrativas siempre en Excel nativo (.xlsx), nunca .csv.
+================================================================================
